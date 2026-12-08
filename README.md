@@ -9,7 +9,7 @@ Requires Node 22+ and Docker.
 ```sh
 npm install
 cp .env.example .env
-npm run db:up        # start Postgres (docker compose)
+npm run services:up  # start Postgres and Redis (docker compose)
 npm run db:migrate   # apply migrations in ./drizzle
 npm run db:seed      # load customers, coupons and products from src/db/seed-data.ts
 npm run dev          # http://localhost:3000

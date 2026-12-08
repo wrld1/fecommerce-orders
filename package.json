@@ -6,7 +6,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "typecheck": "tsc",
-    "db:up": "docker compose up -d --wait",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
@@ -17,6 +18,7 @@
     "dotenv": "^18.0.10",
     "drizzle-orm": "^1.0.0-rc.6",
     "hono": "^4.13.16",
+    "ioredis": "^6.1.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {
