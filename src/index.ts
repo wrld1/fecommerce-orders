@@ -5,11 +5,11 @@ import { Hono } from "hono";
 import { db } from "./db/index.js";
 import { apiRateLimit } from "./middleware/rate-limit.js";
 import { redis } from "./redis.js";
+import { customersRoutes } from "./modules/customers/index.js";
 import { productsRoutes } from "./modules/products/index.js";
 
 const app = new Hono();
 
-// Readiness check for load balancers / orchestrators: 503 if a dependency is unreachable.
 app.get("/health", async (c) => {
   const [postgres, cache] = await Promise.allSettled([
     db.execute(sql`select 1`),
@@ -26,7 +26,6 @@ app.get("/health", async (c) => {
   );
 });
 
-// Registered after /health so load-balancer probes are never rate limited.
 app.use("*", apiRateLimit);
 
 app.get("/", (c) => {
@@ -34,6 +33,7 @@ app.get("/", (c) => {
 });
 
 app.route("/api/products", productsRoutes);
+app.route("/api/customers", customersRoutes);
 
 app.notFound((c) => c.json({ error: "Not found." }, 404));
 app.onError((err, c) => {
