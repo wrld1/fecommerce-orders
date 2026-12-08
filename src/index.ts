@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { db } from "./db/index.js";
 import { apiRateLimit } from "./middleware/rate-limit.js";
 import { redis } from "./redis.js";
+import { productsRoutes } from "./modules/products/index.js";
 
 const app = new Hono();
 
@@ -19,7 +20,10 @@ app.get("/health", async (c) => {
     redis: cache.status === "fulfilled" ? "up" : "down",
   };
   const healthy = Object.values(status).every((s) => s === "up");
-  return c.json({ status: healthy ? "ok" : "degraded", ...status }, healthy ? 200 : 503);
+  return c.json(
+    { status: healthy ? "ok" : "degraded", ...status },
+    healthy ? 200 : 503,
+  );
 });
 
 // Registered after /health so load-balancer probes are never rate limited.
@@ -27,6 +31,14 @@ app.use("*", apiRateLimit);
 
 app.get("/", (c) => {
   return c.text("Hello Hono!");
+});
+
+app.route("/api/products", productsRoutes);
+
+app.notFound((c) => c.json({ error: "Not found." }, 404));
+app.onError((err, c) => {
+  console.error(`[${c.req.method} ${c.req.path}]`, err);
+  return c.json({ error: "Internal server error." }, 500);
 });
 
 serve(
