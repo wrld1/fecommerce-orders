@@ -1,9 +1,27 @@
 // Pure order rules (no DB, no HTTP): stock, currency, coupon, discount and VAT. Shared by quote and create.
 import { DomainError } from "../../errors.js";
-import type { CustomerDto } from "../customers/index.js";
-import type { ProductDto } from "../products/index.js";
+import type { Customer, DiscountCoupon, Product } from "../../db/schema.js";
 
-type Country = CustomerDto["deliveryCountry"];
+type Country = Customer["deliveryCountry"];
+
+/** Only the customer fields pricing reads; any customer object with these fits. */
+type PricingCustomer = Pick<Customer, "orderCurrency" | "deliveryCountry"> & {
+  discountCoupons: Pick<
+    DiscountCoupon,
+    "code" | "expired" | "discountPercentage" | "category"
+  >[];
+};
+
+/** Only the product fields pricing reads, with prices in the API's priceList shape. */
+export type PricingProduct = Pick<
+  Product,
+  "id" | "name" | "category" | "inStock" | "allowSellingWhenOutOfStock"
+> & {
+  priceList: {
+    gbpMinor: Product["priceGbpMinor"];
+    eurMinor: Product["priceEurMinor"];
+  };
+};
 
 /** Standard VAT rate per delivery country, in basis points (2000 = 20%). */
 export const VAT_RATES_BPS: Record<Country, number> = { GB: 2000, IE: 2300 };
@@ -23,13 +41,10 @@ export interface OrderItemInput {
 }
 
 interface PriceOrderInput {
-  customer: Pick<
-    CustomerDto,
-    "orderCurrency" | "deliveryCountry" | "discountCoupons"
-  >;
+  customer: PricingCustomer;
   couponCode?: string;
   items: OrderItemInput[];
-  products: ProductDto[];
+  products: PricingProduct[];
   vatRatesBps?: Record<Country, number>;
 }
 

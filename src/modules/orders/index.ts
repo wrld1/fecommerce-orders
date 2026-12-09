@@ -6,4 +6,3 @@ export {
   listOrdersByEmail,
   quoteOrder,
 } from "./orders.service.js";
-export type { OrderDto, QuoteDto } from "./dto/orders.dto.js";

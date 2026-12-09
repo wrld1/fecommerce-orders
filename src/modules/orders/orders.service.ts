@@ -2,26 +2,16 @@ import { db } from "../../db/index.js";
 import { orderLines, orders } from "../../db/schema.js";
 import { findCustomerByEmail } from "../customers/index.js";
 import { findProductsForOrder, reserveStock } from "../products/index.js";
-import {
-  toOrderDto,
-  toQuoteDto,
-  type OrderDto,
-  type QuoteDto,
-} from "./dto/orders.dto.js";
+import { orderDtoSelection } from "./dto/orders.dto.js";
 import {
   mergeItems,
   OrderError,
   priceOrder,
   type OrderItemInput,
 } from "./orders.pricing.js";
+import type { CreateOrderInput } from "./orders.schemas.js";
 
 const PAYMENT_TTL_MS = Number(process.env.ORDER_PAYMENT_TTL_MS ?? 10 * 60_000);
-
-export interface CreateOrderInput {
-  email: string;
-  couponCode?: string;
-  items: OrderItemInput[];
-}
 
 async function requireCustomer(email: string) {
   const customer = await findCustomerByEmail(email);
@@ -33,19 +23,16 @@ async function requireCustomer(email: string) {
 const productIds = (items: OrderItemInput[]) =>
   mergeItems(items).map((i) => i.productId);
 
-/** Prices a draft order without saving it or reserving stock (checkout preview). */
-export async function quoteOrder(input: CreateOrderInput): Promise<QuoteDto> {
+export async function quoteOrder(input: CreateOrderInput) {
   const customer = await requireCustomer(input.email);
   const products = await findProductsForOrder(productIds(input.items));
-  return toQuoteDto(priceOrder({ ...input, customer, products }));
+  return priceOrder({ ...input, customer, products });
 }
 
-/** Prices the order, reserves stock and saves it in one transaction; it then awaits payment. */
-export async function createOrder(input: CreateOrderInput): Promise<OrderDto> {
+export async function createOrder(input: CreateOrderInput) {
   const customer = await requireCustomer(input.email);
 
   const orderId = await db.transaction(async (tx) => {
-    // Locked rows: the stock checked by priceOrder can't change before reserveStock.
     const products = await findProductsForOrder(productIds(input.items), tx);
     const { lines, ...totals } = priceOrder({ ...input, customer, products });
     await reserveStock(tx, lines);
@@ -69,30 +56,23 @@ export async function createOrder(input: CreateOrderInput): Promise<OrderDto> {
   return order;
 }
 
-const orderDetails = {
-  customer: { columns: { name: true, email: true } },
-  lines: { orderBy: { id: "asc" } },
-} as const;
-
-export async function getOrder(id: string): Promise<OrderDto | null> {
-  const row = await db.query.orders.findFirst({
+export async function getOrder(id: string) {
+  const order = await db.query.orders.findFirst({
     where: { id },
-    with: orderDetails,
+    ...orderDtoSelection,
   });
-  return row ? toOrderDto(row) : null;
+  return order ?? null;
 }
 
-/** Newest first; served by the orders(customer_id, created_at) index. */
 export async function listOrdersByEmail(
   email: string,
   page: { limit: number; offset: number },
-): Promise<OrderDto[]> {
+) {
   const customer = await requireCustomer(email);
-  const rows = await db.query.orders.findMany({
+  return db.query.orders.findMany({
     where: { customerId: customer.id },
     orderBy: { createdAt: "desc" },
     ...page,
-    with: orderDetails,
+    ...orderDtoSelection,
   });
-  return rows.map(toOrderDto);
 }

@@ -6,4 +6,3 @@ export {
   listCustomers,
   updateCustomerSettings,
 } from "./customers.service.js";
-export type { CustomerDto } from "./dto/customers.dto.js";

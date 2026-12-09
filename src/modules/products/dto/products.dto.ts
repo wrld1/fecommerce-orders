@@ -1,14 +1,16 @@
-import type { Product } from "../../../db/schema.js";
+import { getColumns } from "drizzle-orm";
 
-export type ProductDto = ReturnType<typeof toProductDto>;
+import { products } from "../../../db/schema.js";
 
-export const toProductDto = ({
+const {
   createdAt,
   updatedAt,
   priceGbpMinor,
   priceEurMinor,
-  ...product
-}: Product) => ({
-  ...product,
+  ...productColumns
+} = getColumns(products);
+
+export const productDtoSelection = {
+  ...productColumns,
   priceList: { gbpMinor: priceGbpMinor, eurMinor: priceEurMinor },
-});
+};

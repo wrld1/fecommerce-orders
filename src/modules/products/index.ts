@@ -5,4 +5,3 @@ export {
   listProducts,
   reserveStock,
 } from "./products.service.js";
-export type { ProductDto } from "./dto/products.dto.js";

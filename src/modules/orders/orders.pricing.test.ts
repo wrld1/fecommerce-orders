@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { ProductDto } from "../products/index.js";
-import { OrderError, priceOrder } from "./orders.pricing.js";
+import { OrderError, priceOrder, type PricingProduct } from "./orders.pricing.js";
 
-const product = (overrides: Partial<ProductDto> = {}): ProductDto => ({
+const product = (overrides: Partial<PricingProduct> = {}): PricingProduct => ({
   id: "chair",
   name: "Chair",
-  shortDescription: "",
   inStock: 10,
   allowSellingWhenOutOfStock: false,
   category: "furniture",

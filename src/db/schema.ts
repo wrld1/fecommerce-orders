@@ -108,7 +108,6 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "refund_failed",
 ]);
 
-// Totals and VAT rate are snapshots taken at creation, so later price or rate changes never alter an order.
 export const orders = snakeCase.table(
   "orders",
   {
@@ -118,7 +117,7 @@ export const orders = snakeCase.table(
       .references(() => customers.id),
     currency: currencyEnum().notNull(),
     deliveryCountry: countryEnum().notNull(),
-    vatRateBps: integer().notNull(), // basis points: 2000 = 20%
+    vatRateBps: integer().notNull(),
     couponCode: text(),
     discountPercentage: integer(),
     subtotalMinor: integer().notNull(),
