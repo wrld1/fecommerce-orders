@@ -1,19 +1,32 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, getColumns, inArray, sql } from "drizzle-orm";
 
 import { db, type Tx } from "../../db/index.js";
 import { products } from "../../db/schema.js";
-import { productDtoSelection } from "./dto/products.dto.js";
+
+const {
+  createdAt,
+  updatedAt,
+  priceGbpMinor,
+  priceEurMinor,
+  ...baseColumns
+} = getColumns(products);
+
+/** Columns the product queries read; prices are nested into priceList by the select. */
+const productColumns = {
+  ...baseColumns,
+  priceList: { gbpMinor: priceGbpMinor, eurMinor: priceEurMinor },
+};
 
 export async function listProducts() {
   return db
-    .select(productDtoSelection)
+    .select(productColumns)
     .from(products)
     .orderBy(asc(products.name));
 }
 
 export async function getProduct(id: string) {
   const [product] = await db
-    .select(productDtoSelection)
+    .select(productColumns)
     .from(products)
     .where(eq(products.id, id));
   return product ?? null;
@@ -24,7 +37,7 @@ export async function findProductsForOrder(
   tx?: Tx,
 ) {
   const query = (tx ?? db)
-    .select(productDtoSelection)
+    .select(productColumns)
     .from(products)
     .where(inArray(products.id, ids))
     .orderBy(asc(products.id));

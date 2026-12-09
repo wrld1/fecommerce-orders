@@ -2,14 +2,21 @@ import { db } from "../../db/index.js";
 import { orderLines, orders } from "../../db/schema.js";
 import { findCustomerByEmail } from "../customers/index.js";
 import { findProductsForOrder, reserveStock } from "../products/index.js";
-import { orderDtoSelection } from "./dto/orders.dto.js";
+import type { CreateOrderInput } from "./dto/orders.dto.js";
 import {
   mergeItems,
   OrderError,
   priceOrder,
   type OrderItemInput,
 } from "./orders.pricing.js";
-import type { CreateOrderInput } from "./orders.schemas.js";
+
+const orderColumns = {
+  columns: { customerId: false, updatedAt: false },
+  with: {
+    customer: { columns: { name: true, email: true } },
+    lines: { columns: { id: false, orderId: false }, orderBy: { id: "asc" } },
+  },
+} as const;
 
 const PAYMENT_TTL_MS = Number(process.env.ORDER_PAYMENT_TTL_MS ?? 10 * 60_000);
 
@@ -59,7 +66,7 @@ export async function createOrder(input: CreateOrderInput) {
 export async function getOrder(id: string) {
   const order = await db.query.orders.findFirst({
     where: { id },
-    ...orderDtoSelection,
+    ...orderColumns,
   });
   return order ?? null;
 }
@@ -73,6 +80,6 @@ export async function listOrdersByEmail(
     where: { customerId: customer.id },
     orderBy: { createdAt: "desc" },
     ...page,
-    ...orderDtoSelection,
+    ...orderColumns,
   });
 }

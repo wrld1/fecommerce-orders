@@ -1,16 +1,21 @@
-import { getColumns } from "drizzle-orm";
+import { z } from "zod";
 
-import { products } from "../../../db/schema.js";
+import { categoryEnum } from "../../../db/schema.js";
 
-const {
-  createdAt,
-  updatedAt,
-  priceGbpMinor,
-  priceEurMinor,
-  ...productColumns
-} = getColumns(products);
+// ---- Request DTOs: what the API accepts ----
 
-export const productDtoSelection = {
-  ...productColumns,
-  priceList: { gbpMinor: priceGbpMinor, eurMinor: priceEurMinor },
-};
+export const productIdParam = z.object({ id: z.uuid("Invalid product id.") });
+
+// ---- Response DTOs: what the API returns ----
+
+const priceMinor = z.int().nonnegative().nullable();
+
+export const productDto = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  shortDescription: z.string(),
+  inStock: z.int(),
+  allowSellingWhenOutOfStock: z.boolean(),
+  category: z.enum(categoryEnum.enumValues).nullable(),
+  priceList: z.object({ gbpMinor: priceMinor, eurMinor: priceMinor }),
+});

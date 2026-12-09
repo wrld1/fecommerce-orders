@@ -2,7 +2,21 @@ import { eq } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { customers, type Customer } from "../../db/schema.js";
-import { customerDtoSelection } from "./dto/customers.dto.js";
+
+const customerColumns = {
+  columns: { createdAt: false, updatedAt: false },
+  with: {
+    discountCoupons: {
+      columns: {
+        code: true,
+        expired: true,
+        discountPercentage: true,
+        category: true,
+      },
+      orderBy: { code: "asc" },
+    },
+  },
+} as const;
 
 export type CustomerSettings = Partial<
   Pick<Customer, "deliveryCountry" | "orderCurrency">
@@ -11,14 +25,14 @@ export type CustomerSettings = Partial<
 export async function listCustomers() {
   return db.query.customers.findMany({
     orderBy: { name: "asc" },
-    ...customerDtoSelection,
+    ...customerColumns,
   });
 }
 
 export async function getCustomer(id: string) {
   const customer = await db.query.customers.findFirst({
     where: { id },
-    ...customerDtoSelection,
+    ...customerColumns,
   });
   return customer ?? null;
 }
@@ -26,7 +40,7 @@ export async function getCustomer(id: string) {
 export async function findCustomerByEmail(email: string) {
   const customer = await db.query.customers.findFirst({
     where: { email: email.trim().toLowerCase() },
-    ...customerDtoSelection,
+    ...customerColumns,
   });
   return customer ?? null;
 }

@@ -2,41 +2,42 @@ import { Hono } from "hono";
 import { defineHandler } from "hono/handler";
 import { z } from "zod";
 
-import { countryEnum, currencyEnum } from "../../db/schema.js";
+import { NotFoundError } from "../../errors.js";
 import {
   getCustomer,
   listCustomers,
   updateCustomerSettings,
 } from "./customers.service.js";
-
-const idParam = z.object({ id: z.uuid("Invalid customer id.") });
-
-const settingsBody = z
-  .object({
-    deliveryCountry: z.enum(countryEnum.enumValues),
-    orderCurrency: z.enum(currencyEnum.enumValues),
-  })
-  .partial()
-  .strict()
-  .refine((s) => Object.keys(s).length > 0, "Nothing to update.");
+import {
+  customerDto,
+  customerIdParam,
+  customerSettingsBody,
+} from "./dto/customers.dto.js";
 
 export const customersRoutes = new Hono()
-  .get("/", defineHandler(() => listCustomers()))
+  .get(
+    "/",
+    defineHandler({ response: z.array(customerDto) })(() => listCustomers()),
+  )
   .get(
     "/:id",
-    defineHandler({ param: idParam })(async (c, { param }) => {
-      const customer = await getCustomer(param.id);
-      if (!customer) return c.json({ error: "Customer not found." }, 404);
-      return customer;
-    }),
-  )
-  .patch(
-    "/:id",
-    defineHandler({ param: idParam, json: settingsBody })(
-      async (c, { param, json }) => {
-        const customer = await updateCustomerSettings(param.id, json);
-        if (!customer) return c.json({ error: "Customer not found." }, 404);
+    defineHandler({ param: customerIdParam, response: customerDto })(
+      async (c, { param }) => {
+        const customer = await getCustomer(param.id);
+        if (!customer) throw new NotFoundError("Customer not found.");
         return customer;
       },
     ),
+  )
+  .patch(
+    "/:id",
+    defineHandler({
+      param: customerIdParam,
+      json: customerSettingsBody,
+      response: customerDto,
+    })(async (c, { param, json }) => {
+      const customer = await updateCustomerSettings(param.id, json);
+      if (!customer) throw new NotFoundError("Customer not found.");
+      return customer;
+    }),
   );
