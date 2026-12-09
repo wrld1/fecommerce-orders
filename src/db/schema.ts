@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  index,
   integer,
   pgEnum,
   snakeCase,
@@ -92,6 +93,76 @@ export const products = snakeCase.table(
   ],
 );
 
+export const orderStatusEnum = pgEnum("order_status", [
+  "awaiting_payment",
+  "confirmed",
+  "cancelled",
+  "refunded",
+]);
+export const paymentStatusEnum = pgEnum("payment_status", [
+  "pending",
+  "paid",
+  "expired",
+  "refund_pending",
+  "refunded",
+  "refund_failed",
+]);
+
+// Totals and VAT rate are snapshots taken at creation, so later price or rate changes never alter an order.
+export const orders = snakeCase.table(
+  "orders",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    customerId: uuid()
+      .notNull()
+      .references(() => customers.id),
+    currency: currencyEnum().notNull(),
+    deliveryCountry: countryEnum().notNull(),
+    vatRateBps: integer().notNull(), // basis points: 2000 = 20%
+    couponCode: text(),
+    discountPercentage: integer(),
+    subtotalMinor: integer().notNull(),
+    discountMinor: integer().notNull(),
+    vatMinor: integer().notNull(),
+    totalMinor: integer().notNull(),
+    orderStatus: orderStatusEnum().notNull().default("awaiting_payment"),
+    paymentStatus: paymentStatusEnum().notNull().default("pending"),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index("orders_customer_created").on(t.customerId, t.createdAt),
+    index("orders_payment_status_expires").on(t.paymentStatus, t.expiresAt),
+  ],
+);
+
+export const orderLines = snakeCase.table(
+  "order_lines",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    productId: uuid()
+      .notNull()
+      .references(() => products.id),
+    productName: text().notNull(),
+    category: categoryEnum(),
+    quantity: integer().notNull(),
+    unitPriceMinor: integer().notNull(),
+    netMinor: integer().notNull(),
+    discountMinor: integer().notNull(),
+    vatMinor: integer().notNull(),
+    totalMinor: integer().notNull(),
+  },
+  (t) => [
+    unique("order_lines_order_product").on(t.orderId, t.productId),
+    check("order_lines_quantity_positive", sql`${t.quantity} > 0`),
+  ],
+);
+
 export type Customer = typeof customers.$inferSelect;
 export type DiscountCoupon = typeof discountCoupons.$inferSelect;
 export type Product = typeof products.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderLine = typeof orderLines.$inferSelect;

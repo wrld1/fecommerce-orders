@@ -3,9 +3,11 @@ import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { db } from "./db/index.js";
+import { handleError } from "./errors.js";
 import { apiRateLimit } from "./middleware/rate-limit.js";
 import { redis } from "./redis.js";
 import { customersRoutes } from "./modules/customers/index.js";
+import { ordersRoutes } from "./modules/orders/index.js";
 import { productsRoutes } from "./modules/products/index.js";
 
 const app = new Hono();
@@ -34,12 +36,10 @@ app.get("/", (c) => {
 
 app.route("/api/products", productsRoutes);
 app.route("/api/customers", customersRoutes);
+app.route("/api/orders", ordersRoutes);
 
 app.notFound((c) => c.json({ error: "Not found." }, 404));
-app.onError((err, c) => {
-  console.error(`[${c.req.method} ${c.req.path}]`, err);
-  return c.json({ error: "Internal server error." }, 500);
-});
+app.onError(handleError);
 
 serve(
   {

@@ -1,5 +1,5 @@
-import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { defineHandler } from "hono/handler";
 import { z } from "zod";
 
 import { countryEnum, currencyEnum } from "../../db/schema.js";
@@ -9,40 +9,34 @@ import {
   updateCustomerSettings,
 } from "./customers.service.js";
 
-const idParam = zValidator("param", z.object({ id: z.uuid() }), (result, c) => {
-  if (!result.success) return c.json({ error: "Invalid customer id." }, 400);
-});
+const idParam = z.object({ id: z.uuid("Invalid customer id.") });
 
-const settingsBody = zValidator(
-  "json",
-  z
-    .object({
-      deliveryCountry: z.enum(countryEnum.enumValues),
-      orderCurrency: z.enum(currencyEnum.enumValues),
-    })
-    .partial()
-    .strict()
-    .refine((s) => Object.keys(s).length > 0, "Nothing to update."),
-  (result, c) => {
-    if (!result.success) {
-      const issue = result.error.issues[0];
-      return c.json({ error: issue.message, field: issue.path[0] }, 400);
-    }
-  },
-);
+const settingsBody = z
+  .object({
+    deliveryCountry: z.enum(countryEnum.enumValues),
+    orderCurrency: z.enum(currencyEnum.enumValues),
+  })
+  .partial()
+  .strict()
+  .refine((s) => Object.keys(s).length > 0, "Nothing to update.");
 
 export const customersRoutes = new Hono()
-  .get("/", async (c) => c.json(await listCustomers()))
-  .get("/:id", idParam, async (c) => {
-    const customer = await getCustomer(c.req.valid("param").id);
-    if (!customer) return c.json({ error: "Customer not found." }, 404);
-    return c.json(customer);
-  })
-  .patch("/:id", idParam, settingsBody, async (c) => {
-    const customer = await updateCustomerSettings(
-      c.req.valid("param").id,
-      c.req.valid("json"),
-    );
-    if (!customer) return c.json({ error: "Customer not found." }, 404);
-    return c.json(customer);
-  });
+  .get("/", defineHandler(() => listCustomers()))
+  .get(
+    "/:id",
+    defineHandler({ param: idParam })(async (c, { param }) => {
+      const customer = await getCustomer(param.id);
+      if (!customer) return c.json({ error: "Customer not found." }, 404);
+      return customer;
+    }),
+  )
+  .patch(
+    "/:id",
+    defineHandler({ param: idParam, json: settingsBody })(
+      async (c, { param, json }) => {
+        const customer = await updateCustomerSettings(param.id, json);
+        if (!customer) return c.json({ error: "Customer not found." }, 404);
+        return customer;
+      },
+    ),
+  );

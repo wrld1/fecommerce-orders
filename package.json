@@ -11,14 +11,14 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@hono/node-server": "^2.1.3",
-    "@hono/zod-validator": "^0.9.1",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^1.0.0-rc.6",
-    "hono": "^4.13.16",
+    "hono": "^5.0.0",
     "hono-rate-limiter": "^0.5.4",
     "ioredis": "^6.1.1",
     "pg": "^8.23.1",
@@ -30,5 +30,10 @@
     "drizzle-kit": "^1.0.0-rc.6",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "hono-rate-limiter": {
+      "hono": "$hono"
+    }
   }
 }

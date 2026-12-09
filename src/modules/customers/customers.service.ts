@@ -1,33 +1,12 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
-import {
-  customers,
-  type Customer,
-  type DiscountCoupon,
-} from "../../db/schema.js";
+import { customers, type Customer } from "../../db/schema.js";
+import { toCustomerDto, type CustomerDto } from "./dto/customers.dto.js";
 
-export type CustomerDto = ReturnType<typeof toCustomerDto>;
 export type CustomerSettings = Partial<
   Pick<Customer, "deliveryCountry" | "orderCurrency">
 >;
-
-const toCouponDto = (c: DiscountCoupon) => ({
-  code: c.code,
-  expired: c.expired,
-  discountPercentage: c.discountPercentage,
-  category: c.category,
-});
-
-const toCustomerDto = ({
-  createdAt,
-  updatedAt,
-  discountCoupons,
-  ...customer
-}: Customer & { discountCoupons: DiscountCoupon[] }) => ({
-  ...customer,
-  discountCoupons: discountCoupons.map(toCouponDto),
-});
 
 const withCoupons = {
   discountCoupons: { orderBy: { code: "asc" } },
@@ -44,6 +23,16 @@ export async function listCustomers(): Promise<CustomerDto[]> {
 export async function getCustomer(id: string): Promise<CustomerDto | null> {
   const row = await db.query.customers.findFirst({
     where: { id },
+    with: withCoupons,
+  });
+  return row ? toCustomerDto(row) : null;
+}
+
+export async function findCustomerByEmail(
+  email: string,
+): Promise<CustomerDto | null> {
+  const row = await db.query.customers.findFirst({
+    where: { email: email.trim().toLowerCase() },
     with: withCoupons,
   });
   return row ? toCustomerDto(row) : null;

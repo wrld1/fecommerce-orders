@@ -9,3 +9,5 @@ if (!connectionString)
 
 export const db = drizzle(connectionString, { relations });
 export type Db = typeof db;
+/** A transaction handle; functions that take one let callers run several modules' writes atomically. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
