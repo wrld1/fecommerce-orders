@@ -2,8 +2,6 @@ import { z } from "zod";
 
 import { categoryEnum, countryEnum, currencyEnum } from "../../../db/schema.js";
 
-// ---- Request DTOs: what the API accepts ----
-
 export const customerIdParam = z.object({ id: z.uuid("Invalid customer id.") });
 
 export const customerSettingsBody = z
@@ -14,8 +12,6 @@ export const customerSettingsBody = z
   .partial()
   .strict()
   .refine((s) => Object.keys(s).length > 0, "Nothing to update.");
-
-// ---- Response DTOs: what the API returns ----
 
 const couponDto = z.object({
   code: z.string(),

@@ -1,10 +1,8 @@
-// Pure order rules (no DB, no HTTP): stock, currency, coupon, discount and VAT. Shared by quote and create.
 import { DomainError } from "../../errors.js";
 import type { Customer, DiscountCoupon, Product } from "../../db/schema.js";
 
 type Country = Customer["deliveryCountry"];
 
-/** Only the customer fields pricing reads; any customer object with these fits. */
 type PricingCustomer = Pick<Customer, "orderCurrency" | "deliveryCountry"> & {
   discountCoupons: Pick<
     DiscountCoupon,
@@ -12,7 +10,6 @@ type PricingCustomer = Pick<Customer, "orderCurrency" | "deliveryCountry"> & {
   >[];
 };
 
-/** Only the product fields pricing reads, with prices in the API's priceList shape. */
 export type PricingProduct = Pick<
   Product,
   "id" | "name" | "category" | "inStock" | "allowSellingWhenOutOfStock"
@@ -23,12 +20,10 @@ export type PricingProduct = Pick<
   };
 };
 
-/** Standard VAT rate per delivery country, in basis points (2000 = 20%). */
 export const VAT_RATES_BPS: Record<Country, number> = { GB: 2000, IE: 2300 };
 
 export const MAX_LINE_QUANTITY = 99;
 
-/** An order rule the client broke; `field` points at the request field it relates to. */
 export class OrderError extends DomainError {
   constructor(message: string, field?: "email" | "couponCode" | "items") {
     super(message, field);
@@ -50,7 +45,6 @@ interface PriceOrderInput {
 
 export type PricedOrder = ReturnType<typeof priceOrder>;
 
-/** Same product twice in one request becomes one line. */
 export function mergeItems(items: OrderItemInput[]): OrderItemInput[] {
   const merged = new Map<string, number>();
   for (const { productId, quantity } of items)
@@ -58,7 +52,6 @@ export function mergeItems(items: OrderItemInput[]): OrderItemInput[] {
   return [...merged].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
-// Amounts are non-negative, so Math.round is round-half-up.
 const percentOf = (amount: number, percent: number) =>
   Math.round((amount * percent) / 100);
 const bpsOf = (amount: number, bps: number) =>

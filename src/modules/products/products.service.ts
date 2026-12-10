@@ -11,7 +11,6 @@ const {
   ...baseColumns
 } = getColumns(products);
 
-/** Columns the product queries read; prices are nested into priceList by the select. */
 const productColumns = {
   ...baseColumns,
   priceList: { gbpMinor: priceGbpMinor, eurMinor: priceEurMinor },
@@ -52,6 +51,25 @@ export async function reserveStock(
     await tx
       .update(products)
       .set({ inStock: sql`${products.inStock} - ${quantity}` })
+      .where(eq(products.id, productId));
+  }
+}
+
+export async function releaseStock(
+  tx: Tx,
+  items: { productId: string; quantity: number }[],
+) {
+  const byProduct = new Map<string, number>();
+  for (const { productId, quantity } of items) {
+    byProduct.set(productId, (byProduct.get(productId) ?? 0) + quantity);
+  }
+  const sorted = [...byProduct.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  for (const [productId, quantity] of sorted) {
+    await tx
+      .update(products)
+      .set({ inStock: sql`${products.inStock} + ${quantity}` })
       .where(eq(products.id, productId));
   }
 }

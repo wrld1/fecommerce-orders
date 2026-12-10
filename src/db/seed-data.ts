@@ -1,6 +1,3 @@
-// Initial data in the shape given by the assessment brief (§6.1, §6.2).
-// Replace these arrays with the provided initial data; seed.ts maps it onto the tables.
-
 type Category = "furniture" | "electronics" | null
 
 export interface SeedCustomer {

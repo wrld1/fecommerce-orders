@@ -1,7 +1,18 @@
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+
 import { db } from "../../db/index.js";
-import { orderLines, orders } from "../../db/schema.js";
-import { findCustomerByEmail } from "../customers/index.js";
-import { findProductsForOrder, reserveStock } from "../products/index.js";
+import { orderLines, orders, paymentAttempts } from "../../db/schema.js";
+import { ConflictError, NotFoundError } from "../../errors.js";
+import {
+  findCustomerByEmail,
+  incrementAbandonedOrders,
+  incrementCompletedOrders,
+} from "../customers/index.js";
+import {
+  findProductsForOrder,
+  releaseStock,
+  reserveStock,
+} from "../products/index.js";
 import type { CreateOrderInput } from "./dto/orders.dto.js";
 import {
   mergeItems,
@@ -9,12 +20,17 @@ import {
   priceOrder,
   type OrderItemInput,
 } from "./orders.pricing.js";
+import { transitionOrder } from "./orders.state.js";
 
 const orderColumns = {
   columns: { customerId: false, updatedAt: false },
   with: {
     customer: { columns: { name: true, email: true } },
     lines: { columns: { id: false, orderId: false }, orderBy: { id: "asc" } },
+    paymentAttempts: {
+      columns: { id: true, outcome: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    },
   },
 } as const;
 
@@ -82,4 +98,160 @@ export async function listOrdersByEmail(
     ...page,
     ...orderColumns,
   });
+}
+
+export async function payOrder(
+  orderId: string,
+  outcome: "succeeded" | "failed",
+  idempotencyKey?: string,
+) {
+  await db.transaction(async (tx) => {
+    const [order] = await tx
+      .select({
+        id: orders.id,
+        customerId: orders.customerId,
+        orderStatus: orders.orderStatus,
+        paymentStatus: orders.paymentStatus,
+        expiresAt: orders.expiresAt,
+        now: sql<Date>`now()`,
+      })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .for("update");
+
+    if (!order) throw new NotFoundError("Order not found.");
+
+    if (idempotencyKey) {
+      const [existing] = await tx
+        .select({
+          id: paymentAttempts.id,
+          outcome: paymentAttempts.outcome,
+        })
+        .from(paymentAttempts)
+        .where(
+          and(
+            eq(paymentAttempts.orderId, orderId),
+            eq(paymentAttempts.idempotencyKey, idempotencyKey),
+          ),
+        );
+      if (existing) {
+        if (existing.outcome !== outcome) {
+          throw new ConflictError(
+            "Idempotency key already used with a different outcome.",
+          );
+        }
+        return;
+      }
+    }
+
+    if (
+      order.paymentStatus === "pending" &&
+      new Date(order.expiresAt).getTime() <= new Date(order.now).getTime()
+    ) {
+      throw new ConflictError("Order has expired and can no longer be paid.");
+    }
+
+    const next = transitionOrder(
+      order,
+      outcome === "succeeded" ? "payment_succeeded" : "payment_failed",
+    );
+
+    await tx.insert(paymentAttempts).values({
+      orderId,
+      outcome,
+      idempotencyKey: idempotencyKey ?? null,
+    });
+
+    if (outcome === "succeeded") {
+      const [updated] = await tx
+        .update(orders)
+        .set({
+          orderStatus: next.orderStatus,
+          paymentStatus: next.paymentStatus,
+        })
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.paymentStatus, "pending"),
+            sql`${orders.expiresAt} > now()`,
+          ),
+        )
+        .returning({ id: orders.id });
+
+      if (!updated) {
+        throw new ConflictError("Order has expired and can no longer be paid.");
+      }
+      await incrementCompletedOrders(tx, order.customerId);
+    }
+  });
+
+  const order = await getOrder(orderId);
+  if (!order) throw new Error(`Order ${orderId} vanished after commit`);
+  return order;
+}
+
+export async function expireOverdueOrders(batchSize = 50): Promise<number> {
+  return db.transaction(async (tx) => {
+    const overdue = await tx
+      .select({ id: orders.id, customerId: orders.customerId })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.paymentStatus, "pending"),
+          sql`${orders.expiresAt} <= now()`,
+        ),
+      )
+      .orderBy(asc(orders.expiresAt))
+      .limit(batchSize)
+      .for("update", { skipLocked: true });
+
+    if (overdue.length === 0) return 0;
+
+    const next = transitionOrder(
+      { orderStatus: "awaiting_payment", paymentStatus: "pending" },
+      "expire",
+    );
+    const ids = overdue.map((o) => o.id);
+
+    await tx
+      .update(orders)
+      .set({
+        orderStatus: next.orderStatus,
+        paymentStatus: next.paymentStatus,
+      })
+      .where(inArray(orders.id, ids));
+
+    const lines = await tx
+      .select({
+        productId: orderLines.productId,
+        quantity: orderLines.quantity,
+      })
+      .from(orderLines)
+      .where(inArray(orderLines.orderId, ids));
+
+    await releaseStock(tx, lines);
+
+    const byCustomer = new Map<string, number>();
+    for (const { customerId } of overdue) {
+      byCustomer.set(customerId, (byCustomer.get(customerId) ?? 0) + 1);
+    }
+    await incrementAbandonedOrders(
+      tx,
+      [...byCustomer.entries()].map(([customerId, count]) => ({
+        customerId,
+        count,
+      })),
+    );
+
+    return overdue.length;
+  });
+}
+
+export async function expireAllOverdueOrders(batchSize = 50): Promise<number> {
+  let total = 0;
+  while (true) {
+    const expired = await expireOverdueOrders(batchSize);
+    total += expired;
+    if (expired < batchSize) return total;
+  }
 }

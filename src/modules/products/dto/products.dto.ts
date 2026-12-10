@@ -2,11 +2,7 @@ import { z } from "zod";
 
 import { categoryEnum } from "../../../db/schema.js";
 
-// ---- Request DTOs: what the API accepts ----
-
 export const productIdParam = z.object({ id: z.uuid("Invalid product id.") });
-
-// ---- Response DTOs: what the API returns ----
 
 const priceMinor = z.int().nonnegative().nullable();
 

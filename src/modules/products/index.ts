@@ -3,5 +3,6 @@ export {
   findProductsForOrder,
   getProduct,
   listProducts,
+  releaseStock,
   reserveStock,
 } from "./products.service.js";

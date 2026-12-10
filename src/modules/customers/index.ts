@@ -1,8 +1,9 @@
-// Public API of the customers module: other modules import from here, never from its internal files.
 export { customersRoutes } from "./customers.routes.js";
 export {
   findCustomerByEmail,
   getCustomer,
+  incrementAbandonedOrders,
+  incrementCompletedOrders,
   listCustomers,
   updateCustomerSettings,
 } from "./customers.service.js";

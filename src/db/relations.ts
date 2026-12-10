@@ -20,10 +20,18 @@ export const relations = defineRelations(schema, (r) => ({
       optional: false,
     }),
     lines: r.many.orderLines(),
+    paymentAttempts: r.many.paymentAttempts(),
   },
   orderLines: {
     order: r.one.orders({
       from: r.orderLines.orderId,
+      to: r.orders.id,
+      optional: false,
+    }),
+  },
+  paymentAttempts: {
+    order: r.one.orders({
+      from: r.paymentAttempts.orderId,
       to: r.orders.id,
       optional: false,
     }),

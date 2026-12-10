@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { OrderError, priceOrder, type PricingProduct } from "./orders.pricing.js";
+import { OrderError, priceOrder, type PricingProduct } from "../orders.pricing.js";
 
 const product = (overrides: Partial<PricingProduct> = {}): PricingProduct => ({
   id: "chair",
@@ -36,7 +36,7 @@ describe("priceOrder", () => {
     });
     assert.equal(gb.currency, "GBP");
     assert.equal(gb.subtotalMinor, 2000);
-    assert.equal(gb.vatMinor, 400); // 20%
+    assert.equal(gb.vatMinor, 400);
     assert.equal(gb.totalMinor, 2400);
 
     const ie = priceOrder({
@@ -46,7 +46,7 @@ describe("priceOrder", () => {
     });
     assert.equal(ie.currency, "EUR");
     assert.equal(ie.subtotalMinor, 1200);
-    assert.equal(ie.vatMinor, 276); // 23%
+    assert.equal(ie.vatMinor, 276);
   });
 
   it("applies the discount before VAT, rounding half up", () => {
@@ -57,8 +57,8 @@ describe("priceOrder", () => {
       products: [product({ priceList: { gbpMinor: 1005, eurMinor: null } })],
     });
     const [line] = quote.lines;
-    assert.equal(line.discountMinor, 101); // 100.5 -> 101
-    assert.equal(line.vatMinor, 181); // (1005 - 101) * 20% = 180.8 -> 181
+    assert.equal(line.discountMinor, 101);
+    assert.equal(line.vatMinor, 181);
     assert.equal(line.totalMinor, 1005 - 101 + 181);
     assert.equal(quote.couponCode, "ALL10");
   });

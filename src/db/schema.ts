@@ -160,8 +160,34 @@ export const orderLines = snakeCase.table(
   ],
 );
 
+export const paymentOutcomeEnum = pgEnum("payment_outcome", [
+  "succeeded",
+  "failed",
+]);
+
+export const paymentAttempts = snakeCase.table(
+  "payment_attempts",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    outcome: paymentOutcomeEnum().notNull(),
+    idempotencyKey: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_attempts_order_idempotency").on(
+      t.orderId,
+      t.idempotencyKey,
+    ),
+    index("payment_attempts_order_created").on(t.orderId, t.createdAt),
+  ],
+);
+
 export type Customer = typeof customers.$inferSelect;
 export type DiscountCoupon = typeof discountCoupons.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderLine = typeof orderLines.$inferSelect;
+export type PaymentAttempt = typeof paymentAttempts.$inferSelect;

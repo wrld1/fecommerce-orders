@@ -8,12 +8,15 @@ import {
   listOrdersQuery,
   orderDto,
   orderIdParam,
+  payOrderBody,
+  payOrderHeader,
   quoteDto,
 } from "./dto/orders.dto.js";
 import {
   createOrder,
   getOrder,
   listOrdersByEmail,
+  payOrder,
   quoteOrder,
 } from "./orders.service.js";
 
@@ -48,5 +51,16 @@ export const ordersRoutes = new Hono()
         if (!order) throw new NotFoundError("Order not found.");
         return order;
       },
+    ),
+  )
+  .post(
+    "/:id/payments",
+    defineHandler({
+      param: orderIdParam,
+      header: payOrderHeader,
+      json: payOrderBody,
+      response: orderDto,
+    })((c, { param, header, json }) =>
+      payOrder(param.id, json.outcome, header["idempotency-key"]),
     ),
   );

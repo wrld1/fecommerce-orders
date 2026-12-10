@@ -2,7 +2,6 @@ import { db } from "./index.js"
 import { customers, discountCoupons, products } from "./schema.js"
 import { seedCustomers, seedProducts } from "./seed-data.js"
 
-// Upserts by id/code, so re-running refreshes seed rows without touching anything else (e.g. orders).
 await db.transaction(async (tx) => {
   for (const { discountCoupons: coupons, ...customer } of seedCustomers) {
     const row = { ...customer, email: customer.email.trim().toLowerCase() }

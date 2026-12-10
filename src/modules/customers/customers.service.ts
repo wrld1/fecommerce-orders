@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
-import { db } from "../../db/index.js";
+import { db, type Tx } from "../../db/index.js";
 import { customers, type Customer } from "../../db/schema.js";
 
 const customerColumns = {
@@ -55,4 +55,28 @@ export async function updateCustomerSettings(
     .where(eq(customers.id, id))
     .returning({ id: customers.id });
   return updated ? getCustomer(id) : null;
+}
+
+export async function incrementCompletedOrders(tx: Tx, customerId: string) {
+  await tx
+    .update(customers)
+    .set({ completedOrdersCount: sql`${customers.completedOrdersCount} + 1` })
+    .where(eq(customers.id, customerId));
+}
+
+export async function incrementAbandonedOrders(
+  tx: Tx,
+  counts: { customerId: string; count: number }[],
+) {
+  const sorted = [...counts].sort((a, b) =>
+    a.customerId.localeCompare(b.customerId),
+  );
+  for (const { customerId, count } of sorted) {
+    await tx
+      .update(customers)
+      .set({
+        abandonedOrdersCount: sql`${customers.abandonedOrdersCount} + ${count}`,
+      })
+      .where(eq(customers.id, customerId));
+  }
 }

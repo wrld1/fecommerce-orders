@@ -5,11 +5,10 @@ import {
   countryEnum,
   currencyEnum,
   orderStatusEnum,
+  paymentOutcomeEnum,
   paymentStatusEnum,
 } from "../../../db/schema.js";
 import { MAX_LINE_QUANTITY } from "../orders.pricing.js";
-
-// ---- Request DTOs: what the API accepts ----
 
 export const orderIdParam = z.object({ id: z.uuid("Invalid order id.") });
 
@@ -37,7 +36,18 @@ export const createOrderBody = z.object({
 
 export type CreateOrderInput = z.infer<typeof createOrderBody>;
 
-// ---- Response DTOs: what the API returns ----
+export const payOrderBody = z.object({
+  outcome: z.enum(paymentOutcomeEnum.enumValues),
+});
+
+export const payOrderHeader = z.object({
+  "idempotency-key": z
+    .string()
+    .trim()
+    .min(1, "Idempotency-Key cannot be empty.")
+    .max(128, "Idempotency-Key is too long.")
+    .optional(),
+});
 
 const minor = z.int().nonnegative();
 
@@ -53,11 +63,10 @@ const orderLineDto = z.object({
   totalMinor: minor,
 });
 
-/** The API contract for a priced draft order (checkout preview). */
 export const quoteDto = z.object({
   currency: z.enum(currencyEnum.enumValues),
   deliveryCountry: z.enum(countryEnum.enumValues),
-  vatRateBps: z.int().nonnegative(), // basis points: 2000 = 20%
+  vatRateBps: z.int().nonnegative(),
   couponCode: z.string().nullable(),
   discountPercentage: z.int().nullable(),
   lines: z.array(orderLineDto),
@@ -67,12 +76,18 @@ export const quoteDto = z.object({
   totalMinor: minor,
 });
 
-/** The API contract for a saved order; fields not listed here are stripped from responses. */
+const paymentAttemptDto = z.object({
+  id: z.uuid(),
+  outcome: z.enum(paymentOutcomeEnum.enumValues),
+  createdAt: z.date(),
+});
+
 export const orderDto = quoteDto.extend({
   id: z.uuid(),
   customer: z.object({ name: z.string(), email: z.email() }),
   orderStatus: z.enum(orderStatusEnum.enumValues),
   paymentStatus: z.enum(paymentStatusEnum.enumValues),
-  createdAt: z.date(), // Date from the DB; serialised as an ISO string in JSON
+  paymentAttempts: z.array(paymentAttemptDto),
+  createdAt: z.date(),
   expiresAt: z.date(),
 });
