@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 
 import { db, type Tx } from "../../db/index.js";
-import { customers, type Customer } from "../../db/schema.js";
+import { customers } from "../../db/schema.js";
+import type { CustomerSettings } from "./types/customers.types.js";
 
 const customerColumns = {
   columns: { createdAt: false, updatedAt: false },
@@ -17,10 +18,6 @@ const customerColumns = {
     },
   },
 } as const;
-
-export type CustomerSettings = Partial<
-  Pick<Customer, "deliveryCountry" | "orderCurrency">
->;
 
 export async function listCustomers() {
   return db.query.customers.findMany({

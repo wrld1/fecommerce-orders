@@ -14,13 +14,9 @@ import {
   reserveStock,
 } from "../products/index.js";
 import type { CreateOrderInput } from "./dto/orders.dto.js";
-import {
-  mergeItems,
-  OrderError,
-  priceOrder,
-  type OrderItemInput,
-} from "./orders.pricing.js";
+import { mergeItems, OrderError, priceOrder } from "./orders.pricing.js";
 import { transitionOrder } from "./orders.state.js";
+import type { OrderItemInput } from "./types/orders.types.js";
 
 const orderColumns = {
   columns: { customerId: false, updatedAt: false },

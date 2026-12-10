@@ -1,24 +1,10 @@
 import { DomainError } from "../../errors.js";
-import type { Customer, DiscountCoupon, Product } from "../../db/schema.js";
-
-type Country = Customer["deliveryCountry"];
-
-type PricingCustomer = Pick<Customer, "orderCurrency" | "deliveryCountry"> & {
-  discountCoupons: Pick<
-    DiscountCoupon,
-    "code" | "expired" | "discountPercentage" | "category"
-  >[];
-};
-
-export type PricingProduct = Pick<
-  Product,
-  "id" | "name" | "category" | "inStock" | "allowSellingWhenOutOfStock"
-> & {
-  priceList: {
-    gbpMinor: Product["priceGbpMinor"];
-    eurMinor: Product["priceEurMinor"];
-  };
-};
+import type {
+  Country,
+  OrderItemInput,
+  PriceOrderInput,
+  PricingProduct,
+} from "./types/orders.types.js";
 
 export const VAT_RATES_BPS: Record<Country, number> = { GB: 2000, IE: 2300 };
 
@@ -29,21 +15,6 @@ export class OrderError extends DomainError {
     super(message, field);
   }
 }
-
-export interface OrderItemInput {
-  productId: string;
-  quantity: number;
-}
-
-interface PriceOrderInput {
-  customer: PricingCustomer;
-  couponCode?: string;
-  items: OrderItemInput[];
-  products: PricingProduct[];
-  vatRatesBps?: Record<Country, number>;
-}
-
-export type PricedOrder = ReturnType<typeof priceOrder>;
 
 export function mergeItems(items: OrderItemInput[]): OrderItemInput[] {
   const merged = new Map<string, number>();

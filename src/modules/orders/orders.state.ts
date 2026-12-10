@@ -1,21 +1,9 @@
 import { ConflictError } from "../../errors.js";
-import type { Order } from "../../db/schema.js";
-
-export type OrderStatus = Order["orderStatus"];
-export type PaymentStatus = Order["paymentStatus"];
-
-export type OrderEvent =
-  | "payment_succeeded"
-  | "payment_failed"
-  | "expire"
-  | "refund_requested"
-  | "refund_succeeded"
-  | "refund_failed";
-
-export interface OrderState {
-  orderStatus: OrderStatus;
-  paymentStatus: PaymentStatus;
-}
+import type {
+  OrderEvent,
+  OrderState,
+  PaymentStatus,
+} from "./types/orders.types.js";
 
 const TRANSITIONS: Record<
   PaymentStatus,
