@@ -185,4 +185,27 @@ describe("refunds integration", () => {
       .where(eq(products.id, testProductId));
     assert.equal(afterProduct.inStock, beforeProduct.inStock + 2);
   });
+
+  it("enqueues a fresh outbox event when retrying a failed refund with the same idempotency key", async (t) => {
+    if (!dbAvailable) return t.skip("Postgres is not reachable");
+
+    const order = await makeOrder(1);
+    await payOrder(order.id, "succeeded", randomUUID());
+
+    const key = randomUUID();
+    await requestRefund(order.id, key);
+    await failRefund(order.id);
+
+    const retried = await requestRefund(order.id, key);
+    assert.equal(retried.paymentStatus, "refund_pending");
+
+    const events = await db
+      .select()
+      .from(outboxEvents)
+      .where(eq(outboxEvents.aggregateId, order.id));
+    const refundEvents = events.filter(
+      (e) => e.eventType === "order_refund_requested",
+    );
+    assert.equal(refundEvents.length, 2);
+  });
 });

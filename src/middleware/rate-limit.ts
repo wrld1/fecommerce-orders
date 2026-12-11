@@ -33,7 +33,15 @@ class FailOpenRedisStore extends RedisStore {
   }
 }
 
-const clientIp = (c: Context) => getConnInfo(c).remote.address ?? "unknown";
+const TRUST_PROXY = process.env.TRUST_PROXY === "true";
+
+const clientIp = (c: Context) => {
+  if (TRUST_PROXY) {
+    const first = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return getConnInfo(c).remote.address ?? "unknown";
+};
 
 export const apiRateLimit = rateLimiter({
   windowMs: 60_000,

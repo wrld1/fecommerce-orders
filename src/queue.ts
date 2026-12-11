@@ -30,6 +30,13 @@ function parseRedisConnection(): ConnectionOptions {
 
 export const bullmqConnection = parseRedisConnection();
 
+export const bullmqQueueConnection: ConnectionOptions = {
+  ...bullmqConnection,
+  maxRetriesPerRequest: 1,
+  enableOfflineQueue: false,
+  commandTimeout: 5000,
+};
+
 export const EMAIL_QUEUE = "email-notifications";
 export const REFUND_QUEUE = "order-refunds";
 
@@ -40,7 +47,7 @@ export const REFUND_BACKOFF_MS = parsePositiveInt("REFUND_BACKOFF_MS", "1000");
 
 export function createEmailQueue() {
   return new Queue(EMAIL_QUEUE, {
-    connection: bullmqConnection,
+    connection: bullmqQueueConnection,
     defaultJobOptions: {
       attempts: EMAIL_MAX_ATTEMPTS,
       backoff: { type: "exponential", delay: EMAIL_BACKOFF_MS },
@@ -52,7 +59,7 @@ export function createEmailQueue() {
 
 export function createRefundQueue() {
   return new Queue(REFUND_QUEUE, {
-    connection: bullmqConnection,
+    connection: bullmqQueueConnection,
     defaultJobOptions: {
       attempts: REFUND_MAX_ATTEMPTS,
       backoff: { type: "exponential", delay: REFUND_BACKOFF_MS },

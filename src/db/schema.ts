@@ -200,6 +200,7 @@ export const emailNotificationTypeEnum = pgEnum("email_notification_type", [
 
 export const emailNotificationStatusEnum = pgEnum("email_notification_status", [
   "pending",
+  "sending",
   "sent",
   "dead_letter",
 ]);
@@ -212,13 +213,16 @@ export const outboxEvents = snakeCase.table(
     aggregateId: uuid().notNull(),
     dedupeKey: text().notNull().unique(),
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    attempts: integer().notNull().default(0),
+    lastError: text(),
     publishedAt: timestamp({ withTimezone: true }),
+    failedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("outbox_events_unpublished_created")
       .on(t.createdAt)
-      .where(sql`${t.publishedAt} IS NULL`),
+      .where(sql`${t.publishedAt} IS NULL AND ${t.failedAt} IS NULL`),
   ],
 );
 

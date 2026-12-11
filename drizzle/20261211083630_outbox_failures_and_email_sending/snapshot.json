@@ -1,0 +1,170 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a3db5294-93c1-48d7-98e8-0ac715865e8d",
+  "prevIds": [
+    "5bd964e1-901c-4d99-af60-046986afc46b"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "email_notification_status"
+      ],
+      "writes": [
+        "s|enum|public.email_notification_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "outbox_events",
+        "attempts"
+      ],
+      "writes": [
+        "s|col|public.outbox_events.attempts",
+        "n|col|public.outbox_events.attempts",
+        "e|col|public.outbox_events.attempts"
+      ],
+      "reads": [
+        "n|tbl|public.outbox_events",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "outbox_events",
+        "last_error"
+      ],
+      "writes": [
+        "s|col|public.outbox_events.last_error",
+        "n|col|public.outbox_events.last_error",
+        "e|col|public.outbox_events.last_error"
+      ],
+      "reads": [
+        "n|tbl|public.outbox_events",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "outbox_events",
+        "failed_at"
+      ],
+      "writes": [
+        "s|col|public.outbox_events.failed_at",
+        "n|col|public.outbox_events.failed_at",
+        "e|col|public.outbox_events.failed_at"
+      ],
+      "reads": [
+        "n|tbl|public.outbox_events",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "outbox_events",
+        "outbox_events_unpublished_created"
+      ],
+      "writes": [
+        "s|idx|public.outbox_events_unpublished_created",
+        "n|idx|public.outbox_events_unpublished_created",
+        "e|idx|public.outbox_events_unpublished_created",
+        "n|rel|public.outbox_events_unpublished_created"
+      ],
+      "reads": [
+        "n|tbl|public.outbox_events",
+        "n|sch|public",
+        "n|col|public.outbox_events.created_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "a372d989a373151f"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "outbox_events",
+        "name": "attempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "outbox_events",
+        "name": "last_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "outbox_events",
+        "name": "failed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"email_notification_status\"]",
+      "set": {
+        "values": [
+          "pending",
+          "sending",
+          "sent",
+          "dead_letter"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"outbox_events_unpublished_created\"]",
+      "set": {
+        "where": "\"published_at\" IS NULL AND \"failed_at\" IS NULL"
+      }
+    }
+  ]
+}

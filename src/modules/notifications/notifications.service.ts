@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { emailNotifications, type EmailNotification } from "../../db/schema.js";
@@ -85,17 +85,25 @@ export async function deliverOrderConfirmationEmail(
       target: [emailNotifications.orderId, emailNotifications.type],
     });
 
-  const [record] = await db
-    .select()
-    .from(emailNotifications)
+  const [claimed] = await db
+    .update(emailNotifications)
+    .set({ status: "sending", updatedAt: new Date() })
     .where(
       and(
         eq(emailNotifications.orderId, orderId),
         eq(emailNotifications.type, "order_confirmation"),
+        or(
+          eq(emailNotifications.status, "pending"),
+          and(
+            eq(emailNotifications.status, "sending"),
+            sql`${emailNotifications.updatedAt} < now() - interval '30 seconds'`,
+          ),
+        ),
       ),
-    );
+    )
+    .returning({ id: emailNotifications.id });
 
-  if (!record || record.status === "sent") return "skipped";
+  if (!claimed) return "skipped";
 
   try {
     await (options.sender ?? simulatedEmailSender)(message);
@@ -107,7 +115,7 @@ export async function deliverOrderConfirmationEmail(
         lastError: null,
         sentAt: new Date(),
       })
-      .where(eq(emailNotifications.id, record.id));
+      .where(eq(emailNotifications.id, claimed.id));
     return "sent";
   } catch (err) {
     const isFinal = options.attemptNumber >= options.maxAttempts;
@@ -119,7 +127,7 @@ export async function deliverOrderConfirmationEmail(
         attempts: options.attemptNumber,
         lastError: errorMessage,
       })
-      .where(eq(emailNotifications.id, record.id));
+      .where(eq(emailNotifications.id, claimed.id));
     throw err;
   }
 }

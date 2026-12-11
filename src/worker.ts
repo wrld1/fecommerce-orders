@@ -76,23 +76,32 @@ emailWorker.on("failed", (job, err) => {
 const refundWorker = new Worker<{ orderId: string }>(
   REFUND_QUEUE,
   async (job) => {
-    if (REFUND_PROCESSING_DELAY_MS > 0) {
-      await sleep(REFUND_PROCESSING_DELAY_MS);
-    }
-
     const attemptNumber = job.attemptsMade + 1;
     const maxAttempts = job.opts.attempts ?? REFUND_MAX_ATTEMPTS;
 
-    if (REFUND_FAIL_RATE > 0 && Math.random() < REFUND_FAIL_RATE) {
-      if (attemptNumber >= maxAttempts) {
-        await failRefund(job.data.orderId);
+    try {
+      if (REFUND_PROCESSING_DELAY_MS > 0) {
+        await sleep(REFUND_PROCESSING_DELAY_MS);
       }
-      throw new Error("Simulated refund provider temporary failure.");
-    }
 
-    const completed = await completeRefund(job.data.orderId);
-    if (completed) {
-      console.log(`[refund-worker] refunded order ${job.data.orderId}`);
+      if (REFUND_FAIL_RATE > 0 && Math.random() < REFUND_FAIL_RATE) {
+        throw new Error("Simulated refund provider temporary failure.");
+      }
+
+      const completed = await completeRefund(job.data.orderId);
+      if (completed) {
+        console.log(`[refund-worker] refunded order ${job.data.orderId}`);
+      }
+    } catch (err) {
+      if (attemptNumber >= maxAttempts) {
+        await failRefund(job.data.orderId).catch((failErr) => {
+          console.error(
+            `[refund-worker] failed to mark order ${job.data.orderId} as refund_failed:`,
+            failErr,
+          );
+        });
+      }
+      throw err;
     }
   },
   { connection: bullmqConnection, concurrency: 5 },

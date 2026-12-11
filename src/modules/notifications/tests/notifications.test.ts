@@ -232,4 +232,78 @@ describe("notifications and outbox integration", () => {
       retryOutbox.some((e) => e.dedupeKey.startsWith(`order-confirmation-retry:${dead.id}:`)),
     );
   });
+
+  it("sends only once when two delivery attempts overlap concurrently", async (t) => {
+    if (!dbAvailable) return t.skip("Postgres is not reachable");
+
+    const order = await createOrder({
+      email: testEmail,
+      items: [{ productId: testProductId, quantity: 1 }],
+    });
+    await payOrder(order.id, "succeeded", randomUUID());
+
+    let sendCount = 0;
+    const slowSender = async () => {
+      sendCount += 1;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    };
+
+    const results = await Promise.all([
+      deliverOrderConfirmationEmail(order.id, {
+        attemptNumber: 1,
+        maxAttempts: 3,
+        sender: slowSender,
+      }),
+      deliverOrderConfirmationEmail(order.id, {
+        attemptNumber: 1,
+        maxAttempts: 3,
+        sender: slowSender,
+      }),
+    ]);
+
+    assert.equal(sendCount, 1);
+    assert.deepEqual(results.sort(), ["sent", "skipped"]);
+  });
+
+  it("marks permanently failing outbox events as failed so newer events still relay", async (t) => {
+    if (!dbAvailable) return t.skip("Postgres is not reachable");
+
+    await relayOutboxBatch(async () => {});
+
+    const badOrder = await createOrder({
+      email: testEmail,
+      items: [{ productId: testProductId, quantity: 1 }],
+    });
+    await payOrder(badOrder.id, "succeeded", randomUUID());
+
+    await relayOutboxBatch(
+      async () => {
+        throw new Error("Queue unavailable");
+      },
+      50,
+      1,
+    );
+
+    const [failedEvent] = await db
+      .select()
+      .from(outboxEvents)
+      .where(eq(outboxEvents.dedupeKey, `order-confirmation:${badOrder.id}`));
+    assert.equal(failedEvent.attempts, 1);
+    assert.equal(failedEvent.lastError, "Queue unavailable");
+    assert.ok(failedEvent.failedAt);
+
+    const goodOrder = await createOrder({
+      email: testEmail,
+      items: [{ productId: testProductId, quantity: 1 }],
+    });
+    await payOrder(goodOrder.id, "succeeded", randomUUID());
+
+    const relayedKeys: string[] = [];
+    const relayed = await relayOutboxBatch(async (event) => {
+      relayedKeys.push(event.dedupeKey);
+    });
+
+    assert.equal(relayed, 1);
+    assert.deepEqual(relayedKeys, [`order-confirmation:${goodOrder.id}`]);
+  });
 });

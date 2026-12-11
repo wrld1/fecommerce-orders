@@ -34,7 +34,12 @@ export async function requestRefund(orderId: string, idempotencyKey?: string) {
       return;
     }
 
+    const isRetry = order.paymentStatus === "refund_failed";
     const next = transitionOrder(order, "refund_requested");
+    const dedupeKey =
+      !isRetry && idempotencyKey
+        ? `order-refund:${orderId}:${idempotencyKey}`
+        : `order-refund:${orderId}:${randomUUID()}`;
 
     await tx
       .update(orders)
@@ -48,7 +53,7 @@ export async function requestRefund(orderId: string, idempotencyKey?: string) {
     await enqueueOutboxEvent(tx, {
       eventType: "order_refund_requested",
       aggregateId: orderId,
-      dedupeKey: `order-refund:${orderId}:${idempotencyKey ?? randomUUID()}`,
+      dedupeKey,
       payload: { orderId },
     });
   });
