@@ -2,6 +2,7 @@ import { Worker } from "bullmq";
 import "dotenv/config";
 
 import { db } from "./db/index.js";
+import { envNumber } from "./env.js";
 import { deliverOrderConfirmationEmail } from "./modules/notifications/index.js";
 import {
   completeRefund,
@@ -12,6 +13,7 @@ import { relayAllOutboxEvents } from "./modules/outbox/index.js";
 import {
   bullmqConnection,
   createEmailQueue,
+  createOutboxPublisher,
   createRefundQueue,
   EMAIL_MAX_ATTEMPTS,
   EMAIL_QUEUE,
@@ -19,36 +21,20 @@ import {
   REFUND_QUEUE,
 } from "./queue.js";
 
-function parsePositiveNumber(name: string, fallback: string): number {
-  const raw = process.env[name] ?? fallback;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(`Invalid ${name}: "${raw}"`);
-  }
-  return value;
-}
-
-function parseNonNegativeNumber(name: string, fallback: string): number {
-  const raw = process.env[name] ?? fallback;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`Invalid ${name}: "${raw}"`);
-  }
-  return value;
-}
-
-const EXPIRY_POLL_MS = parsePositiveNumber("ORDER_EXPIRY_POLL_MS", "10000");
-const OUTBOX_POLL_MS = parsePositiveNumber("OUTBOX_POLL_MS", "1000");
-const REFUND_PROCESSING_DELAY_MS = parseNonNegativeNumber(
+const EXPIRY_POLL_MS = envNumber("ORDER_EXPIRY_POLL_MS", 10_000, { min: 1 });
+const OUTBOX_POLL_MS = envNumber("OUTBOX_POLL_MS", 1000, { min: 1 });
+const REFUND_PROCESSING_DELAY_MS = envNumber(
   "REFUND_PROCESSING_DELAY_MS",
-  "1500",
+  1500,
+  { min: 0 },
 );
-const REFUND_FAIL_RATE = parseNonNegativeNumber("REFUND_FAIL_RATE", "0");
+const REFUND_FAIL_RATE = envNumber("REFUND_FAIL_RATE", 0, { min: 0 });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const emailQueue = createEmailQueue();
 const refundQueue = createRefundQueue();
+const publishOutboxEvent = createOutboxPublisher(emailQueue, refundQueue);
 
 const emailWorker = new Worker<{ orderId: string }>(
   EMAIL_QUEUE,
@@ -116,19 +102,6 @@ refundWorker.on("failed", (job, err) => {
     err.message,
   );
 });
-
-async function publishOutboxEvent(event: {
-  eventType: "order_confirmation_email" | "order_refund_requested";
-  dedupeKey: string;
-  payload: Record<string, unknown>;
-}) {
-  const jobId = event.dedupeKey.replaceAll(":", "_");
-  if (event.eventType === "order_confirmation_email") {
-    await emailQueue.add("send-order-confirmation", event.payload, { jobId });
-    return;
-  }
-  await refundQueue.add("process-order-refund", event.payload, { jobId });
-}
 
 let stopping = false;
 let expiryTimer: NodeJS.Timeout | undefined;

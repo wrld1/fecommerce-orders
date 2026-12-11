@@ -4,7 +4,6 @@ import type {
   Order,
   Product,
 } from "../../../db/schema.js";
-import type { priceOrder } from "../orders.pricing.js";
 
 export type Country = Customer["deliveryCountry"];
 
@@ -40,8 +39,6 @@ export interface PriceOrderInput {
   products: PricingProduct[];
   vatRatesBps?: Record<Country, number>;
 }
-
-export type PricedOrder = ReturnType<typeof priceOrder>;
 
 export type OrderStatus = Order["orderStatus"];
 export type PaymentStatus = Order["paymentStatus"];

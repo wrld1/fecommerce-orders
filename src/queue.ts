@@ -1,14 +1,8 @@
 import { Queue, type ConnectionOptions } from "bullmq";
 import "dotenv/config";
 
-function parsePositiveInt(name: string, fallback: string): number {
-  const raw = process.env[name] ?? fallback;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`Invalid ${name}: "${raw}"`);
-  }
-  return value;
-}
+import { envNumber } from "./env.js";
+import type { OutboxEvent } from "./db/schema.js";
 
 function parseRedisConnection(): ConnectionOptions {
   const urlString = process.env.REDIS_URL;
@@ -40,10 +34,22 @@ export const bullmqQueueConnection: ConnectionOptions = {
 export const EMAIL_QUEUE = "email-notifications";
 export const REFUND_QUEUE = "order-refunds";
 
-export const EMAIL_MAX_ATTEMPTS = parsePositiveInt("EMAIL_MAX_ATTEMPTS", "5");
-export const EMAIL_BACKOFF_MS = parsePositiveInt("EMAIL_BACKOFF_MS", "1000");
-export const REFUND_MAX_ATTEMPTS = parsePositiveInt("REFUND_MAX_ATTEMPTS", "3");
-export const REFUND_BACKOFF_MS = parsePositiveInt("REFUND_BACKOFF_MS", "1000");
+export const EMAIL_MAX_ATTEMPTS = envNumber("EMAIL_MAX_ATTEMPTS", 5, {
+  min: 1,
+  integer: true,
+});
+export const EMAIL_BACKOFF_MS = envNumber("EMAIL_BACKOFF_MS", 1000, {
+  min: 1,
+  integer: true,
+});
+export const REFUND_MAX_ATTEMPTS = envNumber("REFUND_MAX_ATTEMPTS", 3, {
+  min: 1,
+  integer: true,
+});
+export const REFUND_BACKOFF_MS = envNumber("REFUND_BACKOFF_MS", 1000, {
+  min: 1,
+  integer: true,
+});
 
 export function createEmailQueue() {
   return new Queue(EMAIL_QUEUE, {
@@ -67,4 +73,23 @@ export function createRefundQueue() {
       removeOnFail: false,
     },
   });
+}
+
+export const toBullMqJobId = (dedupeKey: string) =>
+  dedupeKey.replaceAll(":", "_");
+
+export function createOutboxPublisher(
+  emailQueue: Pick<Queue, "add">,
+  refundQueue: Pick<Queue, "add">,
+) {
+  return async (
+    event: Pick<OutboxEvent, "eventType" | "dedupeKey" | "payload">,
+  ) => {
+    const jobId = toBullMqJobId(event.dedupeKey);
+    if (event.eventType === "order_confirmation_email") {
+      await emailQueue.add("send-order-confirmation", event.payload, { jobId });
+      return;
+    }
+    await refundQueue.add("process-order-refund", event.payload, { jobId });
+  };
 }

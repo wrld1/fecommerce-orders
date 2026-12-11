@@ -64,6 +64,39 @@ describe("formatOrderConfirmationEmail", () => {
     assert.match(message.body, /WELCOME10/);
     assert.match(message.body, /VAT \(20%\): £3\.60/);
     assert.match(message.body, /Total paid: £21\.60 GBP/);
+
+    const fractional = formatOrderConfirmationEmail({
+      id: "11111111-1111-4111-8111-111111111111",
+      customer: { name: "Seán Murphy", email: "sean@example.ie" },
+      currency: "EUR",
+      deliveryCountry: "IE",
+      vatRateBps: 1350,
+      couponCode: null,
+      discountPercentage: null,
+      subtotalMinor: 1000,
+      discountMinor: 0,
+      vatMinor: 135,
+      totalMinor: 1135,
+      orderStatus: "confirmed",
+      paymentStatus: "paid",
+      paymentAttempts: [],
+      createdAt: new Date(),
+      expiresAt: new Date(),
+      lines: [
+        {
+          productId: "22222222-2222-4222-8222-222222222222",
+          productName: "Desk Lamp",
+          category: null,
+          quantity: 1,
+          unitPriceMinor: 1000,
+          netMinor: 1000,
+          discountMinor: 0,
+          vatMinor: 135,
+          totalMinor: 1135,
+        },
+      ],
+    });
+    assert.match(fractional.body, /VAT \(13\.5%\): €1\.35/);
   });
 });
 
@@ -128,14 +161,25 @@ describe("notifications and outbox integration", () => {
     assert.equal(eventBefore.publishedAt, null);
 
     const publishedKeys: string[] = [];
-    const firstRelay = await relayOutboxBatch(async (event) => {
+    await relayOutboxBatch(async (event) => {
       publishedKeys.push(event.dedupeKey);
     });
-    assert.ok(firstRelay >= 1);
     assert.ok(publishedKeys.includes(`order-confirmation:${order.id}`));
 
-    const secondRelay = await relayOutboxBatch(async () => {});
-    assert.equal(secondRelay, 0);
+    const [eventAfter] = await db
+      .select()
+      .from(outboxEvents)
+      .where(eq(outboxEvents.dedupeKey, `order-confirmation:${order.id}`));
+    assert.ok(eventAfter.publishedAt);
+
+    const secondKeys: string[] = [];
+    await relayOutboxBatch(async (event) => {
+      secondKeys.push(event.dedupeKey);
+    });
+    assert.equal(
+      secondKeys.includes(`order-confirmation:${order.id}`),
+      false,
+    );
   });
 
   it("retries failed email delivery without affecting order status and deduplicates after sent", async (t) => {
@@ -299,11 +343,14 @@ describe("notifications and outbox integration", () => {
     await payOrder(goodOrder.id, "succeeded", randomUUID());
 
     const relayedKeys: string[] = [];
-    const relayed = await relayOutboxBatch(async (event) => {
+    await relayOutboxBatch(async (event) => {
       relayedKeys.push(event.dedupeKey);
     });
 
-    assert.equal(relayed, 1);
-    assert.deepEqual(relayedKeys, [`order-confirmation:${goodOrder.id}`]);
+    assert.ok(relayedKeys.includes(`order-confirmation:${goodOrder.id}`));
+    assert.equal(
+      relayedKeys.includes(`order-confirmation:${badOrder.id}`),
+      false,
+    );
   });
 });

@@ -1,54 +1,33 @@
 import { serve } from "@hono/node-server";
-import { sql } from "drizzle-orm";
-import { Hono } from "hono";
 
+import { app } from "./app.js";
 import { db } from "./db/index.js";
-import { handleError } from "./errors.js";
-import { apiRateLimit } from "./middleware/rate-limit.js";
+import { envNumber } from "./env.js";
 import { redis } from "./redis.js";
-import { customersRoutes } from "./modules/customers/index.js";
-import { notificationsRoutes } from "./modules/notifications/index.js";
-import { ordersRoutes } from "./modules/orders/index.js";
-import { productsRoutes } from "./modules/products/index.js";
 
-const app = new Hono();
+const port = envNumber("PORT", 3000, { min: 1, integer: true });
 
-app.get("/health", async (c) => {
-  const [postgres, cache] = await Promise.allSettled([
-    db.execute(sql`select 1`),
-    redis.ping(),
+const server = serve({ fetch: app.fetch, port }, (info) => {
+  console.log(`Server is running on http://localhost:${info.port}`);
+});
+
+let stopping = false;
+
+async function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`[api] received ${signal}, shutting down...`);
+  await new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  });
+  await Promise.allSettled([
+    redis.quit().catch(() => {
+      redis.disconnect();
+    }),
+    db.$client.end(),
   ]);
-  const status = {
-    postgres: postgres.status === "fulfilled" ? "up" : "down",
-    redis: cache.status === "fulfilled" ? "up" : "down",
-  };
-  const healthy = Object.values(status).every((s) => s === "up");
-  return c.json(
-    { status: healthy ? "ok" : "degraded", ...status },
-    healthy ? 200 : 503,
-  );
-});
+  process.exit(0);
+}
 
-app.use("*", apiRateLimit);
-
-app.get("/", (c) => {
-  return c.text("Hello Hono!");
-});
-
-app.route("/api/products", productsRoutes);
-app.route("/api/customers", customersRoutes);
-app.route("/api/orders", ordersRoutes);
-app.route("/api/notifications", notificationsRoutes);
-
-app.notFound((c) => c.json({ error: "Not found." }, 404));
-app.onError(handleError);
-
-serve(
-  {
-    fetch: app.fetch,
-    port: 3000,
-  },
-  (info) => {
-    console.log(`Server is running on http://localhost:${info.port}`);
-  },
-);
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));

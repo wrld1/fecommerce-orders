@@ -34,7 +34,7 @@ export function formatOrderConfirmationEmail(
       ? `Discount${order.couponCode ? ` (${order.couponCode})` : ""}: -${formatMinor(order.discountMinor, order.currency)}\n`
       : "";
 
-  const vatPercent = (order.vatRateBps / 100).toFixed(0);
+  const vatPercent = order.vatRateBps / 100;
   const body = [
     `Hello ${order.customer.name},`,
     "",

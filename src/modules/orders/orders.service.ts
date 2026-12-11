@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
+import { envNumber } from "../../env.js";
 import { orderLines, orders, paymentAttempts } from "../../db/schema.js";
 import { ConflictError, NotFoundError } from "../../errors.js";
 import {
@@ -35,7 +36,9 @@ const orderColumns = {
   },
 } as const;
 
-const PAYMENT_TTL_MS = Number(process.env.ORDER_PAYMENT_TTL_MS ?? 10 * 60_000);
+const PAYMENT_TTL_MS = envNumber("ORDER_PAYMENT_TTL_MS", 10 * 60_000, {
+  min: 1,
+});
 
 async function requireCustomer(email: string) {
   const customer = await findCustomerByEmail(email);

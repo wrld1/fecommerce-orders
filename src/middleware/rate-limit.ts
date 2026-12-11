@@ -40,7 +40,11 @@ const clientIp = (c: Context) => {
     const first = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
     if (first) return first;
   }
-  return getConnInfo(c).remote.address ?? "unknown";
+  try {
+    return getConnInfo(c).remote.address ?? "unknown";
+  } catch {
+    return "unknown";
+  }
 };
 
 export const apiRateLimit = rateLimiter({
