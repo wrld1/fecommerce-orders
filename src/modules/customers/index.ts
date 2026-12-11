@@ -1,5 +1,6 @@
 export { customersRoutes } from "./customers.routes.js";
 export {
+  decrementCompletedOrders,
   findCustomerByEmail,
   getCustomer,
   incrementAbandonedOrders,

@@ -13,7 +13,7 @@ npm run services:up  # start Postgres and Redis (docker compose)
 npm run db:migrate   # apply migrations in ./drizzle
 npm run db:seed      # load customers, coupons and products from src/db/seed-data.ts
 npm run dev          # http://localhost:3000
-npm run worker       # background worker for order expiry
+npm run worker       # background worker (order expiry, outbox relay, BullMQ email & refund queues)
 ```
 
 ## Database scripts

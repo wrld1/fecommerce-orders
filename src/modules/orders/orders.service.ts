@@ -8,6 +8,7 @@ import {
   incrementAbandonedOrders,
   incrementCompletedOrders,
 } from "../customers/index.js";
+import { enqueueOutboxEvent } from "../outbox/index.js";
 import {
   findProductsForOrder,
   releaseStock,
@@ -19,7 +20,11 @@ import { transitionOrder } from "./orders.state.js";
 import type { OrderItemInput } from "./types/orders.types.js";
 
 const orderColumns = {
-  columns: { customerId: false, updatedAt: false },
+  columns: {
+    customerId: false,
+    updatedAt: false,
+    refundIdempotencyKey: false,
+  },
   with: {
     customer: { columns: { name: true, email: true } },
     lines: { columns: { id: false, orderId: false }, orderBy: { id: "asc" } },
@@ -178,6 +183,12 @@ export async function payOrder(
         throw new ConflictError("Order has expired and can no longer be paid.");
       }
       await incrementCompletedOrders(tx, order.customerId);
+      await enqueueOutboxEvent(tx, {
+        eventType: "order_confirmation_email",
+        aggregateId: orderId,
+        dedupeKey: `order-confirmation:${orderId}`,
+        payload: { orderId },
+      });
     }
   });
 

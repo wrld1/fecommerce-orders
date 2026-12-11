@@ -1,0 +1,82 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e81e6216-f273-40ab-a11c-77b24968e8cd",
+  "prevIds": [
+    "50846550-8a35-4890-9bc0-aa5142766986"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "orders",
+        "orders_payment_status_expires"
+      ],
+      "writes": [
+        "s|idx|public.orders_payment_status_expires",
+        "n|idx|public.orders_payment_status_expires",
+        "e|idx|public.orders_payment_status_expires",
+        "n|rel|public.orders_payment_status_expires"
+      ],
+      "reads": [
+        "e|tbl|public.orders",
+        "n|sch|public",
+        "e|col|public.orders.payment_status",
+        "e|col|public.orders.expires_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "orders",
+        "orders_pending_expires_at"
+      ],
+      "writes": [
+        "s|idx|public.orders_pending_expires_at",
+        "n|idx|public.orders_pending_expires_at",
+        "e|idx|public.orders_pending_expires_at",
+        "n|rel|public.orders_pending_expires_at"
+      ],
+      "reads": [
+        "n|tbl|public.orders",
+        "n|sch|public",
+        "n|col|public.orders.expires_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orders",
+        "name": "orders_pending_expires_at",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"payment_status\" = 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"orders_payment_status_expires\"]"
+    }
+  ]
+}

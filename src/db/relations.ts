@@ -21,6 +21,7 @@ export const relations = defineRelations(schema, (r) => ({
     }),
     lines: r.many.orderLines(),
     paymentAttempts: r.many.paymentAttempts(),
+    emailNotifications: r.many.emailNotifications(),
   },
   orderLines: {
     order: r.one.orders({
@@ -32,6 +33,13 @@ export const relations = defineRelations(schema, (r) => ({
   paymentAttempts: {
     order: r.one.orders({
       from: r.paymentAttempts.orderId,
+      to: r.orders.id,
+      optional: false,
+    }),
+  },
+  emailNotifications: {
+    order: r.one.orders({
+      from: r.emailNotifications.orderId,
       to: r.orders.id,
       optional: false,
     }),

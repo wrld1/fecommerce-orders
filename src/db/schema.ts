@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   snakeCase,
   text,
@@ -126,12 +127,15 @@ export const orders = snakeCase.table(
     totalMinor: integer().notNull(),
     orderStatus: orderStatusEnum().notNull().default("awaiting_payment"),
     paymentStatus: paymentStatusEnum().notNull().default("pending"),
+    refundIdempotencyKey: text(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     ...timestamps,
   },
   (t) => [
     index("orders_customer_created").on(t.customerId, t.createdAt),
-    index("orders_payment_status_expires").on(t.paymentStatus, t.expiresAt),
+    index("orders_pending_expires_at")
+      .on(t.expiresAt)
+      .where(sql`${t.paymentStatus} = 'pending'`),
   ],
 );
 
@@ -185,9 +189,67 @@ export const paymentAttempts = snakeCase.table(
   ],
 );
 
+export const outboxEventTypeEnum = pgEnum("outbox_event_type", [
+  "order_confirmation_email",
+  "order_refund_requested",
+]);
+
+export const emailNotificationTypeEnum = pgEnum("email_notification_type", [
+  "order_confirmation",
+]);
+
+export const emailNotificationStatusEnum = pgEnum("email_notification_status", [
+  "pending",
+  "sent",
+  "dead_letter",
+]);
+
+export const outboxEvents = snakeCase.table(
+  "outbox_events",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    eventType: outboxEventTypeEnum().notNull(),
+    aggregateId: uuid().notNull(),
+    dedupeKey: text().notNull().unique(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    publishedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("outbox_events_unpublished_created")
+      .on(t.createdAt)
+      .where(sql`${t.publishedAt} IS NULL`),
+  ],
+);
+
+export const emailNotifications = snakeCase.table(
+  "email_notifications",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    type: emailNotificationTypeEnum().notNull(),
+    recipientEmail: text().notNull(),
+    subject: text().notNull(),
+    body: text().notNull(),
+    status: emailNotificationStatusEnum().notNull().default("pending"),
+    attempts: integer().notNull().default(0),
+    lastError: text(),
+    sentAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    unique("email_notifications_order_type").on(t.orderId, t.type),
+    index("email_notifications_status_created").on(t.status, t.createdAt),
+  ],
+);
+
 export type Customer = typeof customers.$inferSelect;
 export type DiscountCoupon = typeof discountCoupons.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderLine = typeof orderLines.$inferSelect;
 export type PaymentAttempt = typeof paymentAttempts.$inferSelect;
+export type OutboxEvent = typeof outboxEvents.$inferSelect;
+export type EmailNotification = typeof emailNotifications.$inferSelect;

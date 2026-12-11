@@ -19,6 +19,7 @@ import {
   payOrder,
   quoteOrder,
 } from "./orders.service.js";
+import { requestRefund } from "./orders.refunds.js";
 
 export const ordersRoutes = new Hono()
   .get(
@@ -62,5 +63,15 @@ export const ordersRoutes = new Hono()
       response: orderDto,
     })((c, { param, header, json }) =>
       payOrder(param.id, json.outcome, header["idempotency-key"]),
+    ),
+  )
+  .post(
+    "/:id/refunds",
+    defineHandler({
+      param: orderIdParam,
+      header: payOrderHeader,
+      response: orderDto,
+    })((c, { param, header }) =>
+      requestRefund(param.id, header["idempotency-key"]),
     ),
   );

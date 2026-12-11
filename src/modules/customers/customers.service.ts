@@ -61,6 +61,15 @@ export async function incrementCompletedOrders(tx: Tx, customerId: string) {
     .where(eq(customers.id, customerId));
 }
 
+export async function decrementCompletedOrders(tx: Tx, customerId: string) {
+  await tx
+    .update(customers)
+    .set({
+      completedOrdersCount: sql`GREATEST(${customers.completedOrdersCount} - 1, 0)`,
+    })
+    .where(eq(customers.id, customerId));
+}
+
 export async function incrementAbandonedOrders(
   tx: Tx,
   counts: { customerId: string; count: number }[],
