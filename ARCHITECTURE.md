@@ -127,5 +127,4 @@ AI tools were used as an engineering pair throughout the lifecycle while keeping
 ### Representative Prompt Excerpts
 1. *Requirements & Architecture:* `"What will a worker be for expiration? How will it get pending orders? Explain what is better for reliability and scale: BullMQ delayed jobs vs. a Postgres FOR UPDATE SKIP LOCKED sweeper."`
 2. *Queue & Outbox Design:* `"I want to use BullMQ with a transactional outbox for confirmation emails and refunds, plus see how RabbitMQ would compare for production."`
-3. *Client vs. Server Correctness:* `"Is it good practice to generate the idempotency key on the frontend instead of the backend? Won't a default parameter regenerate it on retry?"`
-4. *Audit & Hardening:* `"/ponytail-audit — review the whole repo for bugs, concurrency races, security holes, dead code, and missing tests."`
+3. *Audit & Hardening:* `"/ponytail-audit — review the whole repo for bugs, concurrency races, security holes, dead code, and missing tests."`
