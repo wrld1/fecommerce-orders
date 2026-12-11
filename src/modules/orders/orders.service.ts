@@ -69,7 +69,7 @@ export async function createOrder(input: CreateOrderInput) {
       .values({
         ...totals,
         customerId: customer.id,
-        expiresAt: new Date(Date.now() + PAYMENT_TTL_MS),
+        expiresAt: sql`now() + (${PAYMENT_TTL_MS} * interval '1 millisecond')`,
       })
       .returning({ id: orders.id });
     await tx
