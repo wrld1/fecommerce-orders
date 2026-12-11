@@ -121,4 +121,32 @@ describe("priceOrder", () => {
     assert.equal(quote.lines.length, 1);
     assert.equal(quote.lines[0].quantity, 5);
   });
+
+  it("applies delivery country VAT even when order currency differs", () => {
+    const quote = priceOrder({
+      customer: { ...gbCustomer, orderCurrency: "GBP", deliveryCountry: "IE" },
+      items: [{ productId: "chair", quantity: 1 }],
+      products: [product()],
+    });
+    assert.equal(quote.currency, "GBP");
+    assert.equal(quote.vatRateBps, 2300);
+    assert.equal(quote.subtotalMinor, 1000);
+    assert.equal(quote.vatMinor, 230);
+    assert.equal(quote.totalMinor, 1230);
+  });
+
+  it("rejects merged duplicate items that exceed MAX_LINE_QUANTITY", () => {
+    rejects(
+      () =>
+        priceOrder({
+          customer: gbCustomer,
+          items: [
+            { productId: "chair", quantity: 60 },
+            { productId: "chair", quantity: 40 },
+          ],
+          products: [product({ inStock: 200 })],
+        }),
+      "items",
+    );
+  });
 });

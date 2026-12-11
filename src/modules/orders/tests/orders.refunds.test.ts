@@ -12,7 +12,7 @@ import { createOrder, getOrder, payOrder } from "../orders.service.js";
 const testCustomerId = randomUUID();
 const testProductId = randomUUID();
 const testEmail = `refund-${testCustomerId}@example.com`;
-let dbAvailable = true;
+let seeded = false;
 
 async function makeOrder(quantity = 1) {
   return createOrder({
@@ -25,30 +25,35 @@ describe("refunds integration", () => {
   before(async () => {
     try {
       await db.execute(sql`select 1`);
-      await db.insert(customers).values({
-        id: testCustomerId,
-        name: "Refund Tester",
-        email: testEmail,
-        deliveryCountry: "GB",
-        orderCurrency: "GBP",
-      });
-      await db.insert(products).values({
-        id: testProductId,
-        name: "Refund Desk",
-        shortDescription: "Test desk",
-        inStock: 20,
-        allowSellingWhenOutOfStock: false,
-        category: "furniture",
-        priceGbpMinor: 10000,
-        priceEurMinor: 12000,
-      });
-    } catch {
-      dbAvailable = false;
+    } catch (err) {
+      throw new Error(
+        "Postgres is not reachable. Start services with `npm run services:up` or run `npm run test:unit`.",
+        { cause: err },
+      );
     }
+
+    await db.insert(customers).values({
+      id: testCustomerId,
+      name: "Refund Tester",
+      email: testEmail,
+      deliveryCountry: "GB",
+      orderCurrency: "GBP",
+    });
+    await db.insert(products).values({
+      id: testProductId,
+      name: "Refund Desk",
+      shortDescription: "Test desk",
+      inStock: 20,
+      allowSellingWhenOutOfStock: false,
+      category: "furniture",
+      priceGbpMinor: 10000,
+      priceEurMinor: 12000,
+    });
+    seeded = true;
   });
 
   after(async () => {
-    if (dbAvailable) {
+    if (seeded) {
       const orderRows = await db
         .select({ id: orders.id })
         .from(orders)
@@ -63,9 +68,7 @@ describe("refunds integration", () => {
     await db.$client.end();
   });
 
-  it("rejects refund on pending and expired orders", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("rejects refund on pending and expired orders", async () => {
     const pending = await makeOrder(1);
     await assert.rejects(
       () => requestRefund(pending.id, randomUUID()),
@@ -82,9 +85,7 @@ describe("refunds integration", () => {
     );
   });
 
-  it("requests refund idempotently and enqueues an outbox event", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("requests refund idempotently and enqueues an outbox event", async () => {
     const order = await makeOrder(2);
     await payOrder(order.id, "succeeded", randomUUID());
 
@@ -109,9 +110,7 @@ describe("refunds integration", () => {
     assert.equal(events[0].eventType, "order_refund_requested");
   });
 
-  it("completes refund, restores stock, decrements completed count, and is idempotent", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("completes refund, restores stock, decrements completed count, and is idempotent", async () => {
     const order = await makeOrder(3);
     await payOrder(order.id, "succeeded", randomUUID());
 
@@ -148,9 +147,44 @@ describe("refunds integration", () => {
     assert.equal(afterCustomer.completed, beforeCustomer.completed - 1);
   });
 
-  it("transitions to refund_failed on failure without touching stock and allows retry", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
+  it("does not double-restock or double-decrement when completeRefund runs concurrently", async () => {
+    const order = await makeOrder(3);
+    await payOrder(order.id, "succeeded", randomUUID());
 
+    const [beforeProduct] = await db
+      .select({ inStock: products.inStock })
+      .from(products)
+      .where(eq(products.id, testProductId));
+    const [beforeCustomer] = await db
+      .select({ completed: customers.completedOrdersCount })
+      .from(customers)
+      .where(eq(customers.id, testCustomerId));
+
+    await requestRefund(order.id, randomUUID());
+    const results = await Promise.all([
+      completeRefund(order.id),
+      completeRefund(order.id),
+    ]);
+    assert.equal(results.filter(Boolean).length, 1);
+
+    const updated = await getOrder(order.id);
+    assert.equal(updated?.paymentStatus, "refunded");
+    assert.equal(updated?.orderStatus, "refunded");
+
+    const [afterProduct] = await db
+      .select({ inStock: products.inStock })
+      .from(products)
+      .where(eq(products.id, testProductId));
+    const [afterCustomer] = await db
+      .select({ completed: customers.completedOrdersCount })
+      .from(customers)
+      .where(eq(customers.id, testCustomerId));
+
+    assert.equal(afterProduct.inStock, beforeProduct.inStock + 3);
+    assert.equal(afterCustomer.completed, beforeCustomer.completed - 1);
+  });
+
+  it("transitions to refund_failed on failure without touching stock and allows retry", async () => {
     const order = await makeOrder(2);
     await payOrder(order.id, "succeeded", randomUUID());
     await requestRefund(order.id, randomUUID());
@@ -186,9 +220,7 @@ describe("refunds integration", () => {
     assert.equal(afterProduct.inStock, beforeProduct.inStock + 2);
   });
 
-  it("enqueues a fresh outbox event when retrying a failed refund with the same idempotency key", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("enqueues a fresh outbox event when retrying a failed refund with the same idempotency key", async () => {
     const order = await makeOrder(1);
     await payOrder(order.id, "succeeded", randomUUID());
 

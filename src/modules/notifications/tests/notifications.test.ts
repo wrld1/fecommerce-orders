@@ -22,7 +22,7 @@ import {
 const testCustomerId = randomUUID();
 const testProductId = randomUUID();
 const testEmail = `notify-${testCustomerId}@example.com`;
-let dbAvailable = true;
+let seeded = false;
 
 describe("formatOrderConfirmationEmail", () => {
   it("formats order details, discount, VAT, and total", () => {
@@ -104,30 +104,35 @@ describe("notifications and outbox integration", () => {
   before(async () => {
     try {
       await db.execute(sql`select 1`);
-      await db.insert(customers).values({
-        id: testCustomerId,
-        name: "Notification Tester",
-        email: testEmail,
-        deliveryCountry: "GB",
-        orderCurrency: "GBP",
-      });
-      await db.insert(products).values({
-        id: testProductId,
-        name: "Test Lamp",
-        shortDescription: "LED lamp",
-        inStock: 20,
-        allowSellingWhenOutOfStock: false,
-        category: null,
-        priceGbpMinor: 2500,
-        priceEurMinor: 3000,
-      });
-    } catch {
-      dbAvailable = false;
+    } catch (err) {
+      throw new Error(
+        "Postgres is not reachable. Start services with `npm run services:up` or run `npm run test:unit`.",
+        { cause: err },
+      );
     }
+
+    await db.insert(customers).values({
+      id: testCustomerId,
+      name: "Notification Tester",
+      email: testEmail,
+      deliveryCountry: "GB",
+      orderCurrency: "GBP",
+    });
+    await db.insert(products).values({
+      id: testProductId,
+      name: "Test Lamp",
+      shortDescription: "LED lamp",
+      inStock: 20,
+      allowSellingWhenOutOfStock: false,
+      category: null,
+      priceGbpMinor: 2500,
+      priceEurMinor: 3000,
+    });
+    seeded = true;
   });
 
   after(async () => {
-    if (dbAvailable) {
+    if (seeded) {
       const orderRows = await db
         .select({ id: orders.id })
         .from(orders)
@@ -142,9 +147,7 @@ describe("notifications and outbox integration", () => {
     await db.$client.end();
   });
 
-  it("enqueues an outbox event on payment success and relays once", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("enqueues an outbox event on payment success and relays once", async () => {
     const order = await createOrder({
       email: testEmail,
       items: [{ productId: testProductId, quantity: 1 }],
@@ -182,9 +185,7 @@ describe("notifications and outbox integration", () => {
     );
   });
 
-  it("retries failed email delivery without affecting order status and deduplicates after sent", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("retries failed email delivery without affecting order status and deduplicates after sent", async () => {
     const order = await createOrder({
       email: testEmail,
       items: [{ productId: testProductId, quantity: 1 }],
@@ -237,9 +238,7 @@ describe("notifications and outbox integration", () => {
     assert.equal(sentCount, 1);
   });
 
-  it("moves email to dead_letter after max attempts and allows manual retry", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("moves email to dead_letter after max attempts and allows manual retry", async () => {
     const order = await createOrder({
       email: testEmail,
       items: [{ productId: testProductId, quantity: 1 }],
@@ -275,11 +274,28 @@ describe("notifications and outbox integration", () => {
     assert.ok(
       retryOutbox.some((e) => e.dedupeKey.startsWith(`order-confirmation-retry:${dead.id}:`)),
     );
+
+    let sentCount = 0;
+    const redelivered = await deliverOrderConfirmationEmail(order.id, {
+      attemptNumber: 1,
+      maxAttempts: 3,
+      sender: async () => {
+        sentCount += 1;
+      },
+    });
+    assert.equal(redelivered, "sent");
+    assert.equal(sentCount, 1);
+
+    const [sentRow] = await db
+      .select()
+      .from(emailNotifications)
+      .where(eq(emailNotifications.id, dead.id));
+    assert.equal(sentRow.status, "sent");
+    assert.equal(sentRow.lastError, null);
+    assert.ok(sentRow.sentAt);
   });
 
-  it("sends only once when two delivery attempts overlap concurrently", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("sends only once when two delivery attempts overlap concurrently", async () => {
     const order = await createOrder({
       email: testEmail,
       items: [{ productId: testProductId, quantity: 1 }],
@@ -310,8 +326,6 @@ describe("notifications and outbox integration", () => {
   });
 
   it("marks permanently failing outbox events as failed so newer events still relay", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
     await relayOutboxBatch(async () => {});
 
     const badOrder = await createOrder({
@@ -320,6 +334,7 @@ describe("notifications and outbox integration", () => {
     });
     await payOrder(badOrder.id, "succeeded", randomUUID());
 
+    t.mock.method(console, "error", () => {});
     await relayOutboxBatch(
       async () => {
         throw new Error("Queue unavailable");

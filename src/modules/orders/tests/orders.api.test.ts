@@ -12,6 +12,7 @@ import {
   products,
 } from "../../../db/schema.js";
 import { redis } from "../../../redis.js";
+import { deliverOrderConfirmationEmail } from "../../notifications/notifications.service.js";
 import { OrderError } from "../orders.pricing.js";
 import { createOrder } from "../orders.service.js";
 
@@ -19,7 +20,7 @@ const testCustomerId = randomUUID();
 const testProductId = randomUUID();
 const lastUnitProductId = randomUUID();
 const testEmail = `api-${testCustomerId}@example.com`;
-let dbAvailable = true;
+let seeded = false;
 
 async function jsonRequest(
   path: string,
@@ -41,42 +42,47 @@ describe("orders HTTP API and stock concurrency", () => {
   before(async () => {
     try {
       await db.execute(sql`select 1`);
-      await db.insert(customers).values({
-        id: testCustomerId,
-        name: "API Tester",
-        email: testEmail,
-        deliveryCountry: "GB",
-        orderCurrency: "GBP",
-      });
-      await db.insert(products).values([
-        {
-          id: testProductId,
-          name: "API Chair",
-          shortDescription: "Office chair",
-          inStock: 10,
-          allowSellingWhenOutOfStock: false,
-          category: "furniture",
-          priceGbpMinor: 15000,
-          priceEurMinor: 18000,
-        },
-        {
-          id: lastUnitProductId,
-          name: "Last Unit Monitor",
-          shortDescription: "Single unit left",
-          inStock: 1,
-          allowSellingWhenOutOfStock: false,
-          category: "electronics",
-          priceGbpMinor: 30000,
-          priceEurMinor: 35000,
-        },
-      ]);
-    } catch {
-      dbAvailable = false;
+    } catch (err) {
+      throw new Error(
+        "Postgres is not reachable. Start services with `npm run services:up` or run `npm run test:unit`.",
+        { cause: err },
+      );
     }
+
+    await db.insert(customers).values({
+      id: testCustomerId,
+      name: "API Tester",
+      email: testEmail,
+      deliveryCountry: "GB",
+      orderCurrency: "GBP",
+    });
+    await db.insert(products).values([
+      {
+        id: testProductId,
+        name: "API Chair",
+        shortDescription: "Office chair",
+        inStock: 10,
+        allowSellingWhenOutOfStock: false,
+        category: "furniture",
+        priceGbpMinor: 15000,
+        priceEurMinor: 18000,
+      },
+      {
+        id: lastUnitProductId,
+        name: "Last Unit Monitor",
+        shortDescription: "Single unit left",
+        inStock: 1,
+        allowSellingWhenOutOfStock: false,
+        category: "electronics",
+        priceGbpMinor: 30000,
+        priceEurMinor: 35000,
+      },
+    ]);
+    seeded = true;
   });
 
   after(async () => {
-    if (dbAvailable) {
+    if (seeded) {
       const orderRows = await db
         .select({ id: orders.id })
         .from(orders)
@@ -97,9 +103,7 @@ describe("orders HTTP API and stock concurrency", () => {
     await db.$client.end();
   });
 
-  it("handles the full HTTP order lifecycle and maps domain, validation, not-found, and conflict errors", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
-
+  it("handles the full HTTP order lifecycle and maps domain, validation, not-found, and conflict errors", async () => {
     const unknownEmail = await jsonRequest("/api/orders", {
       method: "POST",
       body: {
@@ -177,15 +181,23 @@ describe("orders HTTP API and stock concurrency", () => {
     );
     assert.equal(doubleRefund.status, 409);
 
+    await deliverOrderConfirmationEmail(created.data.id, {
+      attemptNumber: 1,
+      maxAttempts: 3,
+      sender: async () => {},
+    });
+
     const emails = await jsonRequest(
       `/api/notifications/emails?orderId=${created.data.id}`,
     );
     assert.equal(emails.status, 200);
-    assert.ok(Array.isArray(emails.data));
+    assert.equal(emails.data.length, 1);
+    assert.equal(emails.data[0].orderId, created.data.id);
+    assert.equal(emails.data[0].status, "sent");
+    assert.equal(emails.data[0].recipientEmail, testEmail);
   });
 
-  it("prevents overselling when two orders compete for the last unit in stock", async (t) => {
-    if (!dbAvailable) return t.skip("Postgres is not reachable");
+  it("prevents overselling when two orders compete for the last unit in stock", async () => {
 
     const results = await Promise.allSettled([
       createOrder({

@@ -14,7 +14,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
     "db:studio": "drizzle-kit studio",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test:unit": "tsx --test src/modules/orders/tests/orders.pricing.test.ts src/modules/orders/tests/orders.state.test.ts src/modules/outbox/tests/outbox.publisher.test.ts",
+    "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@hono/node-server": "^2.1.3",
